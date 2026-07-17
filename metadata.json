@@ -1,0 +1,7 @@
+{
+  "name": "Granix",
+  "description": "Sistema avançado de precificação e gestão para marmorarias, focado em inteligência financeira e controle de produção.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "entities": {
+    "Client": {
+      "title": "Client",
+      "description": "Customer information",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "email": { "type": "string" }
+      }
+    },
+    "Architect": {
+      "title": "Architect",
+      "description": "Architect information",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "email": { "type": "string" }
+      }
+    },
+    "Material": {
+      "title": "Material",
+      "description": "Material information",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "cost": { "type": "number" }
+      }
+    },
+    "Item": {
+      "title": "Item",
+      "description": "Generic item",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" }
+      }
+    },
+    "Quote": {
+      "title": "Quote",
+      "description": "Sales quote",
+      "type": "object",
+      "properties": {
+        "clientId": { "type": "string" },
+        "total": { "type": "number" }
+      }
+    },
+    "FinanceConfig": {
+      "title": "Finance Config",
+      "description": "Financial settings",
+      "type": "object",
+      "properties": {
+        "markup": { "type": "number" }
+      }
+    },
+    "User": {
+      "title": "User",
+      "description": "System user",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "role": { "type": "string" }
+      }
+    },
+    "CompanyData": {
+      "title": "Company Data",
+      "description": "Company profile",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "logo": { "type": "string" }
+      }
+    },
+    "ProductionTask": {
+      "title": "Production Task",
+      "description": "Task in production",
+      "type": "object",
+      "properties": {
+        "status": { "type": "string" }
+      }
+    }
+  },
+  "firestore": {
+    "clients": { "schema": "Client", "description": "Collection of clients" },
+    "architects": { "schema": "Architect", "description": "Collection of architects" },
+    "materials": { "schema": "Material", "description": "Collection of materials" },
+    "items": { "schema": "Item", "description": "Collection of items" },
+    "quotes": { "schema": "Quote", "description": "Collection of quotes" },
+    "finance_config": { "schema": "FinanceConfig", "description": "Collection of finance configs" },
+    "users": { "schema": "User", "description": "Collection of users" },
+    "company_data": { "schema": "CompanyData", "description": "Collection of company data" },
+    "production_tasks": { "schema": "ProductionTask", "description": "Collection of production tasks" }
+  }
+}
