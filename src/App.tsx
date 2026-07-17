@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
+import { onAuthStateChanged, signOut, User as FirebaseUser } from 'firebase/auth';
 import QuoteManager from './components/QuoteManager';
 import UserManagement from './components/UserManagement';
 import DatabaseSchemaDoc from './components/DatabaseSchemaDoc';
@@ -12,8 +13,27 @@ import FinanceiroManager from './components/FinanceiroManager';
 import CentroProducao from './components/CentroProducao';
 import DREGerencial from './components/DREGerencial';
 import DashboardFinanceiro from './components/DashboardFinanceiro';
-import { DataService, STORAGE_KEYS } from './services/dataService';
+import Login from './components/Login';
+import { DataService, STORAGE_KEYS, auth } from './services/dataService';
 import { User, UserRole, PayableAccount, ReceivableAccount, ChartOfAccount, BankAccount } from './types';
+
+const ROLE_LABELS: Record<UserRole, string> = {
+  [UserRole.ADMIN]: 'Administrador',
+  [UserRole.SELLER]: 'Vendedor',
+  [UserRole.FINANCE]: 'Financeiro',
+};
+
+// Views sem entrada aqui ficam liberadas para qualquer papel autenticado.
+const VIEW_ACCESS: Partial<Record<string, UserRole[]>> = {
+  finance: [UserRole.ADMIN, UserRole.FINANCE],
+  finance_config: [UserRole.ADMIN, UserRole.FINANCE],
+  admin: [UserRole.ADMIN],
+  dashboard_comercial: [UserRole.ADMIN],
+  dashboard_producao: [UserRole.ADMIN],
+  dashboard_financeiro: [UserRole.ADMIN],
+  dre: [UserRole.ADMIN],
+  reports_center: [UserRole.ADMIN],
+};
 
 const App: React.FC = () => {
   const [currentView, setCurrentView] = useState<'quotes' | 'vendas' | 'producao' | 'logistica' | 'agenda' | 'entities' | 'technical' | 'admin' | 'dashboard_comercial' | 'dashboard_producao' | 'dashboard_financeiro' | 'dre' | 'reports_center' | 'finance' | 'finance_config'>('quotes');
@@ -35,13 +55,63 @@ const App: React.FC = () => {
   } | null>(null);
   const [dashFinLoaded, setDashFinLoaded] = useState(false);
 
-  const currentUser: User = {
-    id: '1',
-    name: 'Admin Granix',
-    email: 'admin@granix.cloud',
-    role: UserRole.ADMIN,
-    status: 'active'
+  const [authChecked, setAuthChecked] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
+
+  // Autenticação: escuta o estado de login do Firebase
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (fbUser) => {
+      setFirebaseUser(fbUser);
+      setAuthChecked(true);
+    });
+    return unsubscribe;
+  }, []);
+
+  // Depois de autenticado no Firebase, busca o perfil correspondente na coleção "users"
+  useEffect(() => {
+    if (!firebaseUser) {
+      setCurrentUser(null);
+      return;
+    }
+    let cancelled = false;
+    setProfileError(null);
+    const loadProfile = async () => {
+      const users = await DataService.getCollection<User>(STORAGE_KEYS.USERS);
+      const profile = users.find(u => u.email?.toLowerCase() === firebaseUser.email?.toLowerCase());
+      if (cancelled) return;
+      if (!profile) {
+        setProfileError(`Login realizado, mas não há cadastro de usuário para ${firebaseUser.email}. Peça a um administrador para cadastrá-lo em Parâmetros Globais.`);
+        setCurrentUser(null);
+        return;
+      }
+      if (profile.status !== 'active') {
+        setProfileError(`O usuário ${firebaseUser.email} está inativo. Contate um administrador.`);
+        setCurrentUser(null);
+        return;
+      }
+      setCurrentUser(profile);
+    };
+    loadProfile();
+    return () => { cancelled = true; };
+  }, [firebaseUser]);
+
+  const handleLogout = async () => {
+    await signOut(auth);
   };
+
+  const canAccessView = (viewId: string) => {
+    const allowedRoles = VIEW_ACCESS[viewId];
+    return !allowedRoles || (!!currentUser && allowedRoles.includes(currentUser.role));
+  };
+
+  // Se o papel do usuário não permite a view atual (ex.: após login ou troca de conta), volta para a tela padrão.
+  useEffect(() => {
+    if (currentUser && !canAccessView(currentView)) {
+      setCurrentView('quotes');
+    }
+  }, [currentUser, currentView]);
 
   // Efeito para atualizar o ícone do sistema e dados da empresa dinamicamente
   useEffect(() => {
@@ -175,6 +245,37 @@ const App: React.FC = () => {
     { id: 'reports_center', label: 'Centro de Relatórios', group: 'GESTÃO (RESTRITO)', icon: 'M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' }
   ];
 
+  if (!authChecked) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-slate-950">
+        <div className="text-slate-500 text-xs font-bold uppercase tracking-widest animate-pulse">Carregando...</div>
+      </div>
+    );
+  }
+
+  if (!firebaseUser) {
+    return <Login />;
+  }
+
+  if (!currentUser) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-slate-950 px-4">
+        <div className="w-full max-w-sm bg-white rounded-2xl shadow-2xl p-8 text-center space-y-6">
+          <h3 className="text-lg font-black text-slate-900 uppercase">Acesso Pendente</h3>
+          <p className="text-sm text-slate-500 font-medium">
+            {profileError || 'Verificando permissões...'}
+          </p>
+          <button
+            onClick={handleLogout}
+            className="w-full bg-slate-900 text-white px-6 py-3.5 rounded-xl font-black text-[11px] uppercase tracking-widest shadow-lg hover:bg-slate-800 transition-all active:scale-95"
+          >
+            Sair
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-screen bg-slate-50 font-sans text-slate-900 overflow-hidden">
       {/* MOBILE TRIGGER */}
@@ -220,7 +321,7 @@ const App: React.FC = () => {
 
         <nav className={`flex-1 ${isSidebarCollapsed ? 'p-2' : 'p-3'} space-y-1 overflow-y-auto no-scrollbar`}>
           {['COMERCIAL', 'OPERACIONAL', 'FINANCEIRO', 'CADASTROS TÉCNICOS', 'GESTÃO (RESTRITO)'].map((groupName) => {
-            const itemsInGroup = navItems.filter(item => item.group === groupName);
+            const itemsInGroup = navItems.filter(item => item.group === groupName && canAccessView(item.id));
             if (itemsInGroup.length === 0) return null;
 
             return (
@@ -268,14 +369,25 @@ const App: React.FC = () => {
         </nav>
 
         <div className={`${isSidebarCollapsed ? 'p-2' : 'p-3'} border-t border-slate-800 bg-slate-950/40`}>
-          <div className={`flex items-center bg-slate-900 rounded-lg border border-slate-800 group cursor-pointer hover:border-slate-700 transition-all ${isSidebarCollapsed ? 'p-1.5 justify-center' : 'p-2.5 space-x-3'}`}>
-            <div className="w-8 h-8 bg-slate-800 rounded flex items-center justify-center font-bold text-xs text-emerald-400 border border-slate-700 shrink-0">AM</div>
+          <div className={`flex items-center bg-slate-900 rounded-lg border border-slate-800 ${isSidebarCollapsed ? 'p-1.5 justify-center' : 'p-2.5 space-x-3'}`}>
+            <div className="w-8 h-8 bg-slate-800 rounded flex items-center justify-center font-bold text-xs text-emerald-400 border border-slate-700 shrink-0">
+              {currentUser.name.slice(0, 2).toUpperCase()}
+            </div>
             {!isSidebarCollapsed && (
-              <div className="overflow-hidden animate-in fade-in duration-300">
+              <div className="overflow-hidden animate-in fade-in duration-300 flex-1 min-w-0">
                 <p className="text-[11px] font-bold text-white uppercase tracking-tight truncate">{currentUser.name}</p>
-                <p className="text-[9px] font-medium text-slate-500 uppercase tracking-wider">Administrador</p>
+                <p className="text-[9px] font-medium text-slate-500 uppercase tracking-wider">
+                  {ROLE_LABELS[currentUser.role] || currentUser.role}
+                </p>
               </div>
             )}
+            <button
+              onClick={handleLogout}
+              title="Sair"
+              className="shrink-0 p-1.5 rounded-md text-slate-500 hover:text-red-400 hover:bg-slate-800 transition-all"
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+            </button>
           </div>
         </div>
       </aside>
@@ -308,6 +420,14 @@ const App: React.FC = () => {
           </div>
           
           <div className="animate-in fade-in slide-in-from-bottom-2 duration-500">
+            {!canAccessView(currentView) ? (
+              <div className="p-12 text-center text-slate-400">
+                <div className="text-5xl mb-4">🔒</div>
+                <h3 className="font-bold text-xl">Acesso Restrito</h3>
+                <p className="text-sm mt-2">Seu papel ({ROLE_LABELS[currentUser.role]}) não tem permissão para esta área.</p>
+              </div>
+            ) : (
+              <>
             {currentView === 'quotes' && <QuoteManager user={currentUser} companyData={companyData} initialEditQuoteId={quoteToEdit} onClearEditQuote={() => setQuoteToEdit(null)} />}
             {currentView === 'vendas' && <Recuperacao user={currentUser} onNavigateToQuotes={(quoteId) => { if (quoteId) setQuoteToEdit(quoteId); setCurrentView('quotes'); }} />}
             {currentView === 'producao' && <CentroProducao user={currentUser} companyData={companyData} />}
@@ -375,6 +495,8 @@ const App: React.FC = () => {
             {currentView === 'reports_center' && <CentroRelatorios />}
             {currentView === 'finance' && <FinanceiroManager user={currentUser} initialTab="payable" />}
             {currentView === 'finance_config' && <FinanceiroManager user={currentUser} initialTab="config" />}
+              </>
+            )}
           </div>
         </div>
       </main>

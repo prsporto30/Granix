@@ -1,8 +1,30 @@
 
 import React, { useState, useEffect, useRef } from 'react';
+import { initializeApp, deleteApp } from 'firebase/app';
+import { getAuth, createUserWithEmailAndPassword, signOut } from 'firebase/auth';
 import { UserRole, User, Quote, ProductionTask } from '../types';
-import { DataService, STORAGE_KEYS } from '../services/dataService';
+import { DataService, STORAGE_KEYS, firebaseConfig } from '../services/dataService';
 import { maskCurrency, parseCurrencyInput } from '../utils/currency';
+
+// Cria a conta no Firebase Authentication usando um app secundário e temporário,
+// para não substituir a sessão do administrador logado no app principal.
+const createAuthAccount = async (email: string, password: string): Promise<string> => {
+  const secondaryApp = initializeApp(firebaseConfig, `Secondary-${Date.now()}`);
+  try {
+    const secondaryAuth = getAuth(secondaryApp);
+    const credential = await createUserWithEmailAndPassword(secondaryAuth, email, password);
+    await signOut(secondaryAuth);
+    return credential.user.uid;
+  } finally {
+    await deleteApp(secondaryApp);
+  }
+};
+
+const AUTH_ERROR_MESSAGES: Record<string, string> = {
+  'auth/email-already-in-use': 'Já existe uma conta com este e-mail.',
+  'auth/invalid-email': 'E-mail inválido.',
+  'auth/weak-password': 'Senha muito fraca. Use pelo menos 6 caracteres.',
+};
 
 interface AdminSettingsProps {
   user: User;
@@ -12,8 +34,9 @@ const AdminSettings: React.FC<AdminSettingsProps> = () => {
   const [activeTab, setActiveTab] = useState<'equipe' | 'config'>('equipe');
   const [sellers, setSellers] = useState<User[]>([]);
   const [financeUsers, setFinanceUsers] = useState<User[]>([]);
+  const [admins, setAdmins] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  
+
   const [showNewSellerModal, setShowNewSellerModal] = useState(false);
   const [editingSeller, setEditingSeller] = useState<User | null>(null);
   const [newSeller, setNewSeller] = useState<Partial<User>>({
@@ -23,6 +46,8 @@ const AdminSettings: React.FC<AdminSettingsProps> = () => {
     status: 'active',
     role: UserRole.SELLER
   });
+  const [newUserPassword, setNewUserPassword] = useState('');
+  const [saveError, setSaveError] = useState<string | null>(null);
   
   const [financeConfig, setFinanceConfig] = useState({
     taxRate: 4.5,
@@ -102,6 +127,7 @@ const AdminSettings: React.FC<AdminSettingsProps> = () => {
       ]);
       setSellers(allUsers.filter(u => u.role === UserRole.SELLER));
       setFinanceUsers(allUsers.filter(u => u.role === UserRole.FINANCE));
+      setAdmins(allUsers.filter(u => u.role === UserRole.ADMIN));
       
       // Merge defaults with cloud config to ensure all 12 credit fields exist
       if (fConfig) {
@@ -250,13 +276,23 @@ const AdminSettings: React.FC<AdminSettingsProps> = () => {
   };
 
   const handleSaveNewSeller = async () => {
+    setSaveError(null);
+
     if (!newSeller.name || !newSeller.email) {
-      alert("Preencha nome e e-mail do vendedor.");
+      alert("Preencha nome e e-mail do usuário.");
       return;
     }
-    
+    if (!editingSeller && newUserPassword.length < 6) {
+      setSaveError("Defina uma senha inicial com pelo menos 6 caracteres.");
+      return;
+    }
+
     setIsLoading(true);
     try {
+      if (!editingSeller) {
+        await createAuthAccount(newSeller.email, newUserPassword);
+      }
+
       const userToSave: User = {
         id: editingSeller ? editingSeller.id : Date.now().toString(),
         name: newSeller.name || '',
@@ -265,19 +301,13 @@ const AdminSettings: React.FC<AdminSettingsProps> = () => {
         status: newSeller.status as 'active' | 'inactive' || 'active',
         commissionRate: newSeller.commissionRate || 0,
       };
-      
+
       await DataService.syncItem(STORAGE_KEYS.USERS, userToSave);
-      
-      if (editingSeller) {
-        if (userToSave.role === UserRole.SELLER) setSellers(sellers.map(s => s.id === userToSave.id ? userToSave : s));
-        else setFinanceUsers(financeUsers.map(s => s.id === userToSave.id ? userToSave : s));
-      } else {
-        if (userToSave.role === UserRole.SELLER) setSellers([...sellers, userToSave]);
-        else setFinanceUsers([...financeUsers, userToSave]);
-      }
-      
+      await fetchData();
+
       setShowNewSellerModal(false);
       setEditingSeller(null);
+      setNewUserPassword('');
       setNewSeller({
         name: '',
         email: '',
@@ -285,9 +315,9 @@ const AdminSettings: React.FC<AdminSettingsProps> = () => {
         status: 'active',
         role: UserRole.SELLER
       });
-    } catch (error) {
-      console.error("Erro ao salvar vendedor:", error);
-      alert("Erro ao salvar vendedor");
+    } catch (error: any) {
+      console.error("Erro ao salvar usuário:", error);
+      setSaveError(AUTH_ERROR_MESSAGES[error?.code] || "Erro ao salvar usuário.");
     } finally {
       setIsLoading(false);
     }
@@ -310,10 +340,10 @@ const AdminSettings: React.FC<AdminSettingsProps> = () => {
         <div className="space-y-8 animate-in slide-in-from-right-4 duration-500">
           <div className="flex justify-end">
             <button 
-              onClick={() => setShowNewSellerModal(true)} 
+              onClick={() => { setSaveError(null); setNewUserPassword(''); setShowNewSellerModal(true); }}
               className="bg-emerald-600 text-white px-6 py-3 rounded-lg font-black text-[10px] uppercase tracking-widest shadow-md hover:bg-emerald-500 transition-all border-b-2 border-emerald-800 active:scale-95"
             >
-              + Novo Vendedor
+              + Novo Usuário
             </button>
           </div>
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
@@ -343,6 +373,7 @@ const AdminSettings: React.FC<AdminSettingsProps> = () => {
                       <button 
                         onClick={() => {
                           setEditingSeller(sel);
+                          setSaveError(null);
                           setNewSeller({
                             name: sel.name,
                             email: sel.email,
@@ -381,6 +412,39 @@ const AdminSettings: React.FC<AdminSettingsProps> = () => {
                             commissionRate: sel.commissionRate,
                             status: sel.status,
                             role: UserRole.FINANCE
+                          });
+                          setShowNewSellerModal(true);
+                        }}
+                        className="p-2 bg-slate-100 rounded-lg text-slate-600 hover:bg-slate-900 hover:text-white transition-all shadow-sm active:scale-95"
+                      >
+                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {admins.map(sel => (
+                  <tr key={sel.id} className="hover:bg-slate-50 transition-colors">
+                    <td className="px-6 py-3 italic uppercase text-slate-950">
+                      <div className="flex items-center gap-2">
+                        {sel.name}
+                        <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-700 text-[8px] font-black uppercase">Admin</span>
+                      </div>
+                    </td>
+                    <td className="px-6 py-3 text-slate-400 font-black">-</td>
+                    <td className="px-6 py-3 text-center">
+                       <span className="px-3 py-1 rounded-full text-[9px] font-black uppercase bg-emerald-100 text-emerald-700">{sel.status}</span>
+                    </td>
+                    <td className="px-6 py-3 text-right">
+                      <button
+                        onClick={() => {
+                          setEditingSeller(sel);
+                          setSaveError(null);
+                          setNewSeller({
+                            name: sel.name,
+                            email: sel.email,
+                            commissionRate: sel.commissionRate,
+                            status: sel.status,
+                            role: UserRole.ADMIN
                           });
                           setShowNewSellerModal(true);
                         }}
@@ -584,13 +648,13 @@ const AdminSettings: React.FC<AdminSettingsProps> = () => {
         </div>
       )}
 
-      {/* Modal Novo Vendedor */}
+      {/* Modal Novo Usuário */}
       {showNewSellerModal && (
         <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
           <div className="bg-white rounded-xl w-full max-w-md overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300">
             <div className="bg-slate-950 px-6 py-4 flex justify-between items-center">
-              <h3 className="text-white font-black uppercase tracking-widest text-[10px] italic">{editingSeller ? 'Editar Vendedor' : 'Novo Vendedor'}</h3>
-              <button onClick={() => { setShowNewSellerModal(false); setEditingSeller(null); }} className="text-slate-400 hover:text-white transition-colors">
+              <h3 className="text-white font-black uppercase tracking-widest text-[10px] italic">{editingSeller ? 'Editar Usuário' : 'Novo Usuário'}</h3>
+              <button onClick={() => { setShowNewSellerModal(false); setEditingSeller(null); setNewUserPassword(''); setSaveError(null); }} className="text-slate-400 hover:text-white transition-colors">
                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
               </button>
             </div>
@@ -613,17 +677,31 @@ const AdminSettings: React.FC<AdminSettingsProps> = () => {
                   value={newSeller.email}
                   onChange={e => setNewSeller({...newSeller, email: e.target.value})}
                   placeholder="email@exemplo.com"
+                  disabled={!!editingSeller}
                 />
               </div>
+              {!editingSeller && (
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic ml-1">Senha Inicial</label>
+                  <input
+                    type="password"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 font-bold outline-none focus:border-emerald-600 transition-all"
+                    value={newUserPassword}
+                    onChange={e => setNewUserPassword(e.target.value)}
+                    placeholder="Mínimo 6 caracteres"
+                  />
+                </div>
+              )}
               <div className="space-y-1.5">
                 <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic ml-1">Cargo / Função</label>
-                <select 
+                <select
                   className="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 font-bold outline-none focus:border-emerald-600 appearance-none transition-all"
                   value={newSeller.role}
                   onChange={e => setNewSeller({...newSeller, role: e.target.value as UserRole})}
                 >
                   <option value={UserRole.SELLER}>Vendedor (Comercial)</option>
                   <option value={UserRole.FINANCE}>Financeiro (Gestão)</option>
+                  <option value={UserRole.ADMIN}>Administrador</option>
                 </select>
               </div>
               {newSeller.role === UserRole.SELLER && (
@@ -649,13 +727,16 @@ const AdminSettings: React.FC<AdminSettingsProps> = () => {
                   <option value="inactive">Inativo</option>
                 </select>
               </div>
+              {saveError && (
+                <p className="text-[11px] text-red-600 font-bold text-center">{saveError}</p>
+              )}
               <div className="pt-2">
-                <button 
+                <button
                   onClick={handleSaveNewSeller}
                   disabled={isLoading}
                   className="w-full bg-emerald-600 text-white px-6 py-3.5 rounded-lg font-black text-[11px] uppercase tracking-widest shadow-md hover:bg-emerald-500 transition-all border-b-2 border-emerald-800 active:scale-95 disabled:opacity-50"
                 >
-                  {isLoading ? 'Salvando...' : (editingSeller ? 'Salvar Alterações' : 'Salvar Vendedor')}
+                  {isLoading ? 'Salvando...' : (editingSeller ? 'Salvar Alterações' : 'Salvar Usuário')}
                 </button>
               </div>
             </div>

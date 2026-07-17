@@ -151,7 +151,6 @@ export interface User {
   status: 'active' | 'inactive';
   commissionRate?: number;
   username?: string;
-  password?: string;
   color?: string;
 }
 

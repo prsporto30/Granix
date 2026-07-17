@@ -1,10 +1,9 @@
 {
-  "projectId": "marmorize-161e7",
-  "appId": "1:386899129682:web:75195f7dc105633afd768b",
-  "apiKey": "AIzaSyDRDbM72_TPfd_rTFIkaat5DLmcgdMR1Ro",
-  "authDomain": "marmorize-161e7.firebaseapp.com",
-  "firestoreDatabaseId": "(default)",
-  "storageBucket": "marmorize-161e7.firebasestorage.app",
-  "messagingSenderId": "386899129682",
-  "measurementId": ""
+  "apiKey": "AIzaSyBHCDE8fE5amCpkVT7VvbqT9aV5YmXyKxo",
+  "authDomain": "granix-homologacao.firebaseapp.com",
+  "projectId": "granix-homologacao",
+  "storageBucket": "granix-homologacao.firebasestorage.app",
+  "messagingSenderId": "221681815085",
+  "appId": "1:221681815085:web:03632b874fcda2923c32a4",
+  "firestoreDatabaseId": "(default)"
 }
