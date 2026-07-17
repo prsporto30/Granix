@@ -20,6 +20,8 @@ const app = initializeApp(firebaseConfig);
 const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 const auth = getAuth(app);
 
+export { app as firebaseApp, auth, firebaseConfig };
+
 // Test connection to Firestore
 async function testConnection() {
   try {
