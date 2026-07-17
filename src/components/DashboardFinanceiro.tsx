@@ -60,46 +60,57 @@ const DashboardFinanceiro: React.FC<DashboardFinanceiroProps> = ({
     [payables, hoje]
   );
 
-  // 3. DRE resumido do mês atual
+  // 3. DRE resumido do mês atual — mesma base de competência do DRE Gerencial:
+  // data de vencimento (dueDate), sem filtro de status, excluindo transferências entre contas.
   const dreDoMes = useMemo(() => {
-    // Receita Bruta: receivables recebidos com receivedDate no mês
-    const receitaBruta = receivables
-      .filter(r =>
-        r.status === 'Recebido' &&
-        r.receivedDate?.startsWith(selectedMonth)
-      )
-      .reduce((sum, r) => sum + r.amount, 0);
-
-    // CPV: payables pagos no mês com grupo CPV
+    const chartReceitaBruta = chartOfAccounts
+      .filter(c => c.group === 'RECEITA BRUTA')
+      .map(c => c.id);
     const chartCpv = chartOfAccounts
       .filter(c => c.group === 'CUSTOS DOS PRODUTOS VENDIDOS (CPV)')
       .map(c => c.id);
+    const chartDed = chartOfAccounts
+      .filter(c => c.group === 'DEDUÇÕES DE VENDAS')
+      .map(c => c.id);
+
+    // Receita Bruta: recebíveis com competência (dueDate) no mês, contas do grupo RECEITA BRUTA
+    const receitaBruta = receivables
+      .filter(r =>
+        String(r.status) !== 'Cancelado' &&
+        r.client !== 'Transferência entre Contas' &&
+        r.dueDate?.startsWith(selectedMonth) &&
+        chartReceitaBruta.includes(r.chartOfAccountId)
+      )
+      .reduce((sum, r) => sum + r.amount, 0);
+
+    // CPV: pagáveis com competência no mês, grupo CPV
     const cpv = payables
       .filter(p =>
-        p.status === 'Pago' &&
-        p.paymentDate?.startsWith(selectedMonth) &&
+        String(p.status) !== 'Cancelado' &&
+        p.provider !== 'Transferência entre Contas' &&
+        p.dueDate?.startsWith(selectedMonth) &&
         chartCpv.includes(p.chartOfAccountId)
       )
       .reduce((sum, p) => sum + p.amount, 0);
 
-    // Despesas operacionais: todos os payables pagos no mês exceto CPV e deduções
-    const chartDed = chartOfAccounts
-      .filter(c => c.group === 'DEDUÇÕES DE VENDAS')
-      .map(c => c.id);
-    const deducoes = receivables
-      .filter(r =>
-        r.status === 'Recebido' &&
-        r.receivedDate?.startsWith(selectedMonth) &&
-        chartDed.includes(r.chartOfAccountId)
+    // Deduções de vendas: grupo é do tipo Despesa no plano de contas, então vem de pagáveis (não recebíveis)
+    const deducoes = payables
+      .filter(p =>
+        String(p.status) !== 'Cancelado' &&
+        p.provider !== 'Transferência entre Contas' &&
+        p.dueDate?.startsWith(selectedMonth) &&
+        chartDed.includes(p.chartOfAccountId)
       )
-      .reduce((sum, r) => sum + r.amount, 0);
+      .reduce((sum, p) => sum + p.amount, 0);
 
+    // Despesas operacionais: demais pagáveis do mês, exceto CPV e Deduções (já contabilizadas acima) e transferências
     const despOp = payables
       .filter(p =>
-        p.status === 'Pago' &&
-        p.paymentDate?.startsWith(selectedMonth) &&
+        String(p.status) !== 'Cancelado' &&
+        p.provider !== 'Transferência entre Contas' &&
+        p.dueDate?.startsWith(selectedMonth) &&
         !chartCpv.includes(p.chartOfAccountId) &&
-        p.provider !== 'Transferência entre Contas'
+        !chartDed.includes(p.chartOfAccountId)
       )
       .reduce((sum, p) => sum + p.amount, 0);
 
