@@ -61,7 +61,9 @@ const Recuperacao: React.FC<RecuperacaoProps> = ({ onNavigateToQuotes }) => {
 
   const filteredQuotes = useMemo(() => {
     return quotes.filter(q => {
-      const daysOld = calculateDaysOld(q.createdAt);
+      // Usa a data de reativação (se houver) para decidir se o orçamento já "envelheceu"
+      // de novo — evita que reativar e depois abandonar o traga de volta pra cá na hora.
+      const daysOld = calculateDaysOld(q.reactivatedAt || q.createdAt);
       const isOldOpenOrNegotiation = (q.status === QuoteStatus.DRAFT || q.status === QuoteStatus.PENDING || q.status === QuoteStatus.APPROVED) && daysOld >= 30;
       const isRejected = q.status === QuoteStatus.REJECTED;
       
@@ -120,11 +122,12 @@ const Recuperacao: React.FC<RecuperacaoProps> = ({ onNavigateToQuotes }) => {
     }
 
     try {
-      const updatedQuote: any = { 
-        ...quote, 
-        status: QuoteStatus.PENDING, 
+      const updatedQuote = {
+        ...quote,
+        status: QuoteStatus.PENDING,
         updatedAt: new Date().toISOString(),
-        createdAt: new Date().toISOString() // Reset timer para o filtro de 30 dias do QuoteManager
+        // Reinicia o prazo de 30 dias sem sobrescrever a data de criação original (createdAt).
+        reactivatedAt: new Date().toISOString()
       };
       await DataService.syncItem(STORAGE_KEYS.QUOTES, updatedQuote);
       

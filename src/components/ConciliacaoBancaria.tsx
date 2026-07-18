@@ -565,32 +565,9 @@ const ConciliacaoBancaria: React.FC<ConciliacaoBancariaProps> = ({
 
       // REVERTER TRANSFERÊNCIA
       if (tipo === 'transferencia') {
-        const contaAtual = bankAccounts.find(
-          b => b.id === activeStatement.bankAccountId
-        );
-        const contaOposta = transaction.otherAccountId
-          ? bankAccounts.find(b => b.id === transaction.otherAccountId)
-          : null;
-
-        if (contaAtual) {
-          const novoSaldo = isCredit
-            ? contaAtual.currentBalance - valor
-            : contaAtual.currentBalance + valor;
-          await DataService.syncItem(STORAGE_KEYS.BANK_ACCOUNTS, {
-            ...contaAtual,
-            currentBalance: novoSaldo
-          });
-        }
-
-        if (contaOposta) {
-          const novoSaldoOposto = isCredit
-            ? contaOposta.currentBalance + valor
-            : contaOposta.currentBalance - valor;
-          await DataService.syncItem(STORAGE_KEYS.BANK_ACCOUNTS, {
-            ...contaOposta,
-            currentBalance: novoSaldoOposto
-          });
-        }
+        // O saldo real da conta (calcularSaldos) é derivado de initialBalance + recebíveis/
+        // pagáveis conciliados — não lê currentBalance. Por isso não mexemos mais nesse campo
+        // aqui: bastava deletar o recebível/pagável da transferência para o saldo se corrigir.
 
         // Deletar receivable ou payable da transferência
         if (isCredit) {
@@ -1204,37 +1181,12 @@ const ConciliacaoBancaria: React.FC<ConciliacaoBancariaProps> = ({
 
                         if (!contaAtual || !contaOposta) return;
 
-                        // 3. Calcular novos saldos
-                        // CREDIT (entrada na conta atual):
-                        //   conta atual recebe → saldo sobe
-                        //   conta oposta enviou → saldo desce
-                        // DEBIT (saída da conta atual):
-                        //   conta atual enviou → saldo desce
-                        //   conta oposta recebe → saldo sobe
+                        // O saldo real da conta (calcularSaldos) é derivado de initialBalance +
+                        // recebíveis/pagáveis conciliados, não de currentBalance — por isso não
+                        // gravamos mais esse campo aqui. O recebível/pagável criado no passo
+                        // seguinte já é o suficiente para o saldo calculado refletir a transferência.
 
-                        const novoSaldoAtual = isCredit
-                          ? contaAtual.currentBalance + valor
-                          : contaAtual.currentBalance - valor;
-
-                        const novoSaldoOposto = isCredit
-                          ? contaOposta.currentBalance - valor
-                          : contaOposta.currentBalance + valor;
-
-                        // 4. Atualizar conta atual no Firebase
-                        const contaAtualAtualizada = {
-                          ...contaAtual,
-                          currentBalance: novoSaldoAtual
-                        };
-                        await DataService.syncItem(STORAGE_KEYS.BANK_ACCOUNTS, contaAtualAtualizada);
-
-                        // 5. Atualizar conta oposta no Firebase
-                        const contaOpostaAtualizada = {
-                          ...contaOposta,
-                          currentBalance: novoSaldoOposto
-                        };
-                        await DataService.syncItem(STORAGE_KEYS.BANK_ACCOUNTS, contaOpostaAtualizada);
-
-                        // 6. Criar lançamento financeiro (Receivable/Payable) para a transferência
+                        // 3. Criar lançamento financeiro (Receivable/Payable) para a transferência
                         const chartId = await ensureTransferChart();
                         const otherAccountName = contaOposta?.name || 'Outra conta';
 
@@ -1273,9 +1225,6 @@ const ConciliacaoBancaria: React.FC<ConciliacaoBancariaProps> = ({
                           await DataService.syncItem(STORAGE_KEYS.PAYABLES, newPayable);
                           onUpdatePayable(newPayable);
                         }
-
-                        // 7. Atualizar estado local do componente
-                        console.log('Saldos atualizados:', contaAtualId, novoSaldoAtual, contaOpostaId, novoSaldoOposto);
 
                       } catch (error) {
                         console.error('Erro ao registrar transferência:', error);

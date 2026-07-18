@@ -145,11 +145,21 @@ const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
   const updatePieceDimension = (envId: string, itemId: string, pieceId: string, field: 'length' | 'width', value: number) => {
     const env = environments.find(e => e.id === envId);
     if (!env) return;
+
+    const currentItem = (env.items || []).find(i => i.id === itemId);
+    const currentPiece = currentItem?.pieces.find(p => p.id === pieceId);
+    if (currentPiece?.compositionItems && currentPiece.compositionItems.length > 0) {
+      const confirmed = window.confirm(
+        'Esta peça tem uma composição calculada. Editar o comprimento/largura diretamente vai descartar essa composição e recalcular a área como comprimento × largura. Deseja continuar?'
+      );
+      if (!confirmed) return;
+    }
+
     const newItems = (env.items || []).map(item => {
       if (item.id === itemId) {
         const updatedPieces = (item.pieces || []).map(p => {
           if (p.id === pieceId) {
-            const updatedP = { ...p, [field]: value };
+            const updatedP: typeof p = { ...p, [field]: value, compositionItems: undefined };
             updatedP.area = Number((updatedP.length * updatedP.width).toFixed(3));
             return updatedP;
           }
@@ -220,15 +230,19 @@ const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
       if (onRefreshRegistry) await onRefreshRegistry();
 
       if (isNew && creationContext) {
-        const { envId, targetId, listType, listIdx } = creationContext;
+        const { envId, listType, listIdx } = creationContext;
         const env = environments.find(e => e.id === envId);
         if (env) {
           if (type === 'material') {
+            // Aplica ao mesmo "bloco" (grupo de itens sem material ainda escolhido) que o
+            // botão "cadastrar nova chapa" representa na tela — mesma regra de agrupamento
+            // usada pelo seletor de material existente (item.materialId || 'unselected'),
+            // sem o filtro extra por "description" que fazia parte do bloco ficar de fora.
             const newItems = (env.items || []).map(item => {
-              if (item.id === targetId || (item.materialId === '' && !item.description)) {
-                return { 
-                  ...item, 
-                  materialId: finalItem.id, 
+              if (!item.materialId) {
+                return {
+                  ...item,
+                  materialId: finalItem.id,
                   materialCost: finalItem.costPerM2 || 0,
                   suggestedPrice: finalItem.suggestedPrice || 0
                 };
