@@ -449,51 +449,6 @@ const QuoteManager: React.FC<QuoteManagerProps> = ({ user, companyData, initialE
 
   const [isQuoteValid, setIsQuoteValid] = useState(true);
 
-  const handleSaveAndSubmit = async () => {
-    if (!isQuoteValid) {
-      alert("Não é possível salvar: Existem itens com preço abaixo do sugerido pelo markup.");
-      return;
-    }
-    try {
-      // Se o orçamento estava fechado e está sendo editado, ele retorna para PENDING
-      // e deve ser removido do controle de produção até ser fechado novamente.
-      if (newQuote.status === QuoteStatus.CLOSED) {
-        await DataService.deleteItem(STORAGE_KEYS.PRODUCTION, 'TASK-' + newQuote.id);
-      }
-
-      // Force re-calculation of total value to ensure it matches current state
-      const finalTotalValue = currentRealTotal;
-      
-      const taxRate = newQuote.salesParams.includeTax ? (financeConfig.taxRate / 100) : 0;
-      const architectRate = newQuote.salesParams.payArchitect 
-        ? (architects.find(a => a.id === newQuote.architectId)?.commissionRate || 5) / 100 
-        : 0;
-      const sellerData = sellerRegistry.find(u => u.id === newQuote.sellerId) || { ...user, commissionRate: 3 };
-      const sellerRate = newQuote.salesParams.paySeller ? (sellerData.commissionRate || 3) / 100 : 0;
-      
-      const otherRates = taxRate + architectRate + sellerRate + pricing.weightedCardFee;
-      const practicedPrice = finalTotalValue + (newQuote.manualDiscount || 0);
-      
-      // Correct profit formula: PracticedPrice - Costs - (PracticedPrice * Rates) - Discount
-      const initialProfit = practicedPrice - (pricing.directCost + pricing.fixedContribution) - (practicedPrice * otherRates);
-      const finalEffectiveProfit = initialProfit - (newQuote.manualDiscount || 0);
-
-      const finalized = { 
-        ...newQuote, 
-        totalValue: finalTotalValue, 
-        status: QuoteStatus.PENDING, 
-        pricingDetails: pricing,
-        effectiveProfit: finalEffectiveProfit
-      };
-      await DataService.syncItem(STORAGE_KEYS.QUOTES, finalized);
-      await fetchCloud();
-      setShowModal(false);
-    } catch (error) {
-      console.error("Erro ao salvar orçamento:", error);
-      alert("Erro ao salvar orçamento no Cloud.");
-    }
-  };
-
   const handleUpdateStatus = async (quote: Quote, newStatus: QuoteStatus, forcedOldStatus?: QuoteStatus, deliveryDateInput?: string) => {
     setIsLoading(true);
     const currentStatus = forcedOldStatus || quote.status;
@@ -847,9 +802,9 @@ const QuoteManager: React.FC<QuoteManagerProps> = ({ user, companyData, initialE
                           {(() => {
                             const preDiscount = q.totalValue + (q.manualDiscount || 0);
                             const discPerc = preDiscount > 0 ? ((q.manualDiscount || 0) / preDiscount) * 100 : 0;
-                            const profitVal = q.effectiveProfit !== undefined ? q.effectiveProfit : ((q.pricingDetails?.breakdown?.profitValue || 0) - (q.manualDiscount || 0));
-                            const profitPerc = q.totalValue > 0 ? (profitVal / q.totalValue) * 100 : 0;
-                            
+                            const hasEffectiveProfit = q.effectiveProfit !== undefined;
+                            const profitPerc = hasEffectiveProfit && q.totalValue > 0 ? ((q.effectiveProfit as number) / q.totalValue) * 100 : 0;
+
                             return (
                               <>
                                 <div className="flex items-center gap-1.5">
@@ -860,9 +815,13 @@ const QuoteManager: React.FC<QuoteManagerProps> = ({ user, companyData, initialE
                                 </div>
                                 <div className="flex items-center gap-1.5">
                                   <span className="text-[7px] font-bold text-slate-400 uppercase">Lucro:</span>
-                                  <span className={`text-[9px] font-bold ${profitPerc > 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-                                    {profitPerc.toFixed(1)}%
-                                  </span>
+                                  {hasEffectiveProfit ? (
+                                    <span className={`text-[9px] font-bold ${profitPerc > 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                                      {profitPerc.toFixed(1)}%
+                                    </span>
+                                  ) : (
+                                    <span className="text-[9px] font-bold text-slate-400" title="Orçamento sem cálculo de lucro salvo">—</span>
+                                  )}
                                 </div>
                               </>
                             );
@@ -1095,15 +1054,16 @@ const QuoteManager: React.FC<QuoteManagerProps> = ({ user, companyData, initialE
                     Salvar para Aprovação
                   </button>
                 )}
-                <button 
-                  disabled={step === 1 && !newQuote.clientId}
-                  onClick={() => step < 2 ? setStep(step + 1) : handleSaveAndSubmit()} 
-                  className={`px-4 py-2 rounded font-semibold text-xs uppercase transition-all shadow-sm
-                    ${step === 1 && !newQuote.clientId ? 'bg-slate-200 text-slate-400 border border-slate-300 cursor-not-allowed' : 
-                      step === 2 ? 'hidden' : 'bg-slate-800 text-white hover:bg-slate-900 border border-slate-900'}`}
-                >
-                  {step === 1 ? 'Prosseguir' : 'Avançar'}
-                </button>
+                {step === 1 && (
+                  <button
+                    disabled={!newQuote.clientId}
+                    onClick={() => setStep(2)}
+                    className={`px-4 py-2 rounded font-semibold text-xs uppercase transition-all shadow-sm
+                      ${!newQuote.clientId ? 'bg-slate-200 text-slate-400 border border-slate-300 cursor-not-allowed' : 'bg-slate-800 text-white hover:bg-slate-900 border border-slate-900'}`}
+                  >
+                    Prosseguir
+                  </button>
+                )}
               </div>
             </div>
           </div>
