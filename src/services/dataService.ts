@@ -1,18 +1,19 @@
 
 import { initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
-import { 
-  getFirestore, 
-  collection, 
-  getDocs, 
-  doc, 
-  setDoc, 
-  query, 
+import {
+  getFirestore,
+  collection,
+  getDocs,
+  doc,
+  setDoc,
+  query,
   getDoc,
   deleteDoc,
   terminate,
   clearIndexedDbPersistence,
-  getDocFromServer
+  getDocFromServer,
+  writeBatch
 } from "firebase/firestore";
 import firebaseConfig from "../../firebase-applet-config.json";
 
@@ -193,6 +194,30 @@ export const DataService = {
         handleFirestoreError(error, OperationType.WRITE, `${key}/${item.id}`);
       }
       console.error(`Cloud Error (syncItem ${key}):`, error);
+      throw error;
+    }
+  },
+
+  // Grava vários itens (em coleções iguais ou diferentes) atomicamente: ou todos são
+  // aplicados, ou nenhum é — evita estados parcialmente gravados quando uma operação
+  // depende de mais de um documento (ex.: confirmar entrega grava a tarefa E o orçamento).
+  batchSync: async (items: { key: string; item: { id: string | number } & Record<string, any> }[]): Promise<void> => {
+    try {
+      await withRetry(async () => {
+        const batch = writeBatch(db);
+        for (const { key, item } of items) {
+          if (!item.id) throw new Error("ID obrigatório para sincronização em nuvem.");
+          const cleanItem = cleanDataForFirestore(item);
+          const docRef = doc(db, key, String(item.id));
+          batch.set(docRef, cleanItem, { merge: true });
+        }
+        await batch.commit();
+      });
+    } catch (error: any) {
+      if (error.code === 'permission-denied') {
+        handleFirestoreError(error, OperationType.WRITE, items.map(i => `${i.key}/${i.item.id}`).join(', '));
+      }
+      console.error(`Cloud Error (batchSync):`, error);
       throw error;
     }
   },
