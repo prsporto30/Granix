@@ -410,18 +410,18 @@ const DREGerencial: React.FC<DREGerencialProps> = ({ payables, receivables, char
           {/* CABEÇALHO */}
           <thead>
             <tr className="bg-slate-800 text-white">
-              <th className="text-left px-3 py-2.5 font-bold text-[10px] uppercase tracking-widest italic sticky left-0 bg-slate-800 min-w-[170px] max-w-[170px] z-10">
+              <th className="text-left px-3 py-2.5 font-bold text-[10px] uppercase tracking-widest italic sticky left-0 bg-slate-800 min-w-[168px] max-w-[168px] z-10">
                 Descrição
               </th>
               {mesesAtivos.map(m => (
-                <th key={m} className="text-right px-2 py-2.5 font-bold text-[10px] uppercase tracking-widest italic min-w-[84px]">
+                <th key={m} className="text-right px-1 py-2.5 font-bold text-[10px] uppercase tracking-widest italic min-w-[76px]">
                   {formatMonth(m)}
                 </th>
               ))}
-              <th className="text-right px-2 py-2.5 font-bold text-[10px] uppercase tracking-widest italic min-w-[100px] bg-slate-700">
+              <th className="text-right px-1.5 py-2.5 font-bold text-[10px] uppercase tracking-widest italic min-w-[96px] bg-slate-700">
                 TOTAL
               </th>
-              <th className="text-right px-2 py-2.5 font-bold text-[10px] uppercase tracking-widest italic min-w-[56px] bg-slate-700">
+              <th className="text-right px-1.5 py-2.5 font-bold text-[10px] uppercase tracking-widest italic min-w-[54px] bg-slate-700">
                 AV%
               </th>
             </tr>
@@ -451,28 +451,28 @@ const DREGerencial: React.FC<DREGerencialProps> = ({ payables, receivables, char
                       onClick={() => cats.length > 0 && toggleGroup(line.id)}
                       className={`bg-slate-700 text-white font-bold cursor-pointer hover:bg-slate-600 transition-colors ${cats.length === 0 ? 'cursor-default' : ''}`}
                     >
-                      <td className="px-3 py-2 sticky left-0 bg-slate-700 flex items-center gap-1.5 z-10 border-b border-slate-600/50 min-w-[170px] max-w-[170px]">
+                      <td className="px-3 py-2 sticky left-0 bg-slate-700 flex items-start gap-1.5 z-10 border-b border-slate-600/50 min-w-[168px] max-w-[168px]">
                         {cats.length > 0 && (
-                          <span className="text-[10px] text-slate-400 shrink-0">
+                          <span className="text-[10px] text-slate-400 shrink-0 mt-0.5">
                             {isExpanded ? '▼' : '▶'}
                           </span>
                         )}
-                        <span className="truncate text-xs">{line.label}</span>
+                        <span className="text-[11px] leading-tight break-words">{line.label}</span>
                       </td>
                       {mesesAtivos.map(m => {
                         const val = dreCalculado[line.id]?.[m] || 0;
                         return (
-                          <td key={m} className="text-right px-2 py-2 text-xs tabular-nums border-b border-slate-600/50">
+                          <td key={m} className="text-right px-1 py-2 text-[11px] tabular-nums border-b border-slate-600/50">
                             <span className={val < 0 ? 'text-red-300' : 'text-emerald-300'}>
                               {val !== 0 ? formatBRLAbs(val) : '—'}
                             </span>
                           </td>
                         );
                       })}
-                      <td className="text-right px-2 py-2 text-xs tabular-nums bg-slate-600 border-b border-slate-500/50">
+                      <td className="text-right px-1.5 py-2 text-[11px] tabular-nums bg-slate-600 border-b border-slate-500/50">
                         {formatBRLAbs(dreCalculado[line.id]?.total || 0)}
                       </td>
-                      <td className="text-right px-2 py-2 text-slate-300 bg-slate-600 text-[10px] font-black italic border-b border-slate-500/50">
+                      <td className="text-right px-1.5 py-2 text-slate-300 bg-slate-600 text-[10px] font-black italic border-b border-slate-500/50">
                         {formatAV(dreCalculado[line.id]?.total || 0, receitaBrutaTotal)}
                       </td>
                     </tr>
@@ -482,21 +482,21 @@ const DREGerencial: React.FC<DREGerencialProps> = ({ payables, receivables, char
                       const catKey = `cat_${cat.id}`;
                       return (
                         <tr key={cat.id} className="bg-white hover:bg-slate-50 transition-colors border-b border-slate-100">
-                          <td className="pl-7 pr-3 py-1.5 text-slate-600 text-xs sticky left-0 bg-white font-medium italic z-10 truncate min-w-[170px] max-w-[170px]">
+                          <td className="pl-6 pr-3 py-1.5 text-slate-600 text-[11px] leading-tight break-words sticky left-0 bg-white font-medium italic z-10 min-w-[168px] max-w-[168px]">
                             {cat.category}
                           </td>
                           {mesesAtivos.map(m => {
                             const val = dreCalculado[catKey]?.[m] || 0;
                             return (
-                              <td key={m} className="text-right px-2 py-1.5 text-[11px] tabular-nums text-slate-500 font-medium">
+                              <td key={m} className="text-right px-1 py-1.5 text-[10px] tabular-nums text-slate-500 font-medium">
                                 {val !== 0 ? formatBRLAbs(val) : '—'}
                               </td>
                             );
                           })}
-                          <td className="text-right px-2 py-1.5 text-[11px] tabular-nums text-slate-700 font-black bg-slate-50/50 border-x border-slate-100">
+                          <td className="text-right px-1.5 py-1.5 text-[10px] tabular-nums text-slate-700 font-black bg-slate-50/50 border-x border-slate-100">
                             {formatBRLAbs(dreCalculado[catKey]?.total || 0)}
                           </td>
-                          <td className="text-right px-2 py-1.5 text-[10px] font-black text-slate-400 bg-slate-50/50 italic">
+                          <td className="text-right px-1.5 py-1.5 text-[9px] font-black text-slate-400 bg-slate-50/50 italic">
                             {formatAV(dreCalculado[catKey]?.total || 0, receitaBrutaTotal)}
                           </td>
                         </tr>
@@ -537,8 +537,8 @@ const DREGerencial: React.FC<DREGerencialProps> = ({ payables, receivables, char
 
                 return (
                   <tr key={line.id} className={`${rowClass} font-black border-y-2 border-slate-200/60`}>
-                    <td className={`px-3 py-2.5 sticky left-0 ${rowClass.split(' ')[0]} z-10 min-w-[170px] max-w-[170px]`}>
-                      <div className="text-[11px] uppercase tracking-wider truncate">{line.label}</div>
+                    <td className={`px-3 py-2.5 sticky left-0 ${rowClass.split(' ')[0]} z-10 min-w-[168px] max-w-[168px]`}>
+                      <div className="text-[10px] uppercase tracking-wider leading-tight break-words">{line.label}</div>
                       {(isLucroLiquido || isLucroBruto || isLucroOp) && (
                         <div className={`text-[10px] font-black italic mt-0.5 ${isLucroLiquido ? (val >= 0 ? 'text-emerald-200' : 'text-red-200') : (val >= 0 ? 'text-emerald-500' : 'text-red-200')}`}>
                           Margem: {formatAV(val, receitaBrutaTotal)}
@@ -548,7 +548,7 @@ const DREGerencial: React.FC<DREGerencialProps> = ({ payables, receivables, char
                     {mesesAtivos.map(m => {
                       const mVal = dreCalculado[line.id]?.[m] || 0;
                       return (
-                        <td key={m} className="text-right px-2 py-2.5 text-xs tabular-nums">
+                        <td key={m} className="text-right px-1 py-2.5 text-[11px] tabular-nums">
                           <div className={isLucroLiquido ? 'text-white' : ''}>{formatBRLSigned(mVal)}</div>
                           {(isLucroLiquido || isLucroBruto || isLucroOp) && (
                             <div className={`text-[10px] font-black italic ${isLucroLiquido ? (mVal >= 0 ? 'text-emerald-200' : 'text-red-200') : (mVal >= 0 ? 'text-emerald-500' : 'text-red-200')}`}>
@@ -558,10 +558,10 @@ const DREGerencial: React.FC<DREGerencialProps> = ({ payables, receivables, char
                         </td>
                       );
                     })}
-                    <td className={`text-right px-2 py-2.5 text-xs tabular-nums ${isLucroLiquido ? (val >= 0 ? 'bg-emerald-700 shadow-inner' : 'bg-red-700 shadow-inner') : (val >= 0 ? 'bg-emerald-100/50' : 'bg-red-700/20')}`}>
+                    <td className={`text-right px-1.5 py-2.5 text-[11px] tabular-nums ${isLucroLiquido ? (val >= 0 ? 'bg-emerald-700 shadow-inner' : 'bg-red-700 shadow-inner') : (val >= 0 ? 'bg-emerald-100/50' : 'bg-red-700/20')}`}>
                       {formatBRLSigned(val)}
                     </td>
-                    <td className={`text-right px-2 py-2.5 text-[10px] font-black italic ${isLucroLiquido ? (val >= 0 ? 'bg-emerald-700 text-emerald-200' : 'bg-red-700 text-red-100') : (val >= 0 ? 'bg-emerald-100/50 text-emerald-600' : 'bg-red-700/20 text-red-200')}`}>
+                    <td className={`text-right px-1.5 py-2.5 text-[10px] font-black italic ${isLucroLiquido ? (val >= 0 ? 'bg-emerald-700 text-emerald-200' : 'bg-red-700 text-red-100') : (val >= 0 ? 'bg-emerald-100/50 text-emerald-600' : 'bg-red-700/20 text-red-200')}`}>
                       {formatAV(val, receitaBrutaTotal)}
                     </td>
                   </tr>
