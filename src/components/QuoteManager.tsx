@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { User, UserRole, QuoteStatus, Client, Quote, Material, Architect, RegistryItem, ProductionStatus, ProductionTask } from '../types';
-import { calculateFinalPrice, PricingResult } from '../utils/finance';
+import { calculateFinalPrice, PricingResult, getItemPricing, getFinishPricing, getServicePricing } from '../utils/finance';
 import { formatCurrency } from '../utils/currency';
 import { DataService, STORAGE_KEYS } from '../services/dataService';
 import EnvironmentManager from './EnvironmentManager';
@@ -363,32 +363,20 @@ const QuoteManager: React.FC<QuoteManagerProps> = ({ user, companyData, initialE
     let baseTotal = 0;
     newQuote.environments.forEach(env => {
       env.items.forEach(it => {
-        const reg = materials.find(m => m.id === it.materialId);
-        const cost = reg ? reg.costPerM2 : it.materialCost;
-        const itemDirectCost = cost * 1.1;
-        const markedUnit = it.suggestedPrice || (itemDirectCost / pricing.markupDivisor);
-        const unit = it.finalUnitPrice !== undefined ? it.finalUnitPrice : markedUnit;
-        baseTotal += unit * (it.area || 1);
+        const { practicedUnitPrice } = getItemPricing(it, pricing.markupDivisor, materials);
+        baseTotal += practicedUnitPrice * (it.area || 1);
       });
       env.finishes.forEach(f => {
-        const reg = registryItems.find(ri => ri.id === f.registryId || ri.name === f.description);
-        const cost = reg ? reg.cost : f.costPerMeter;
-        const finishDirectCost = cost;
-        const markedUnit = f.suggestedPrice || (finishDirectCost / pricing.markupDivisor);
-        const unit = f.finalUnitPrice !== undefined ? f.finalUnitPrice : markedUnit;
-        baseTotal += unit * f.linearMeters;
+        const { practicedUnitPrice } = getFinishPricing(f, pricing.markupDivisor, registryItems);
+        baseTotal += practicedUnitPrice * f.linearMeters;
       });
       env.services.forEach(s => {
-        const reg = registryItems.find(ri => ri.id === s.registryId || ri.name === s.description);
-        const cost = reg ? reg.cost : s.costPerUnit;
-        const serviceDirectCost = cost;
-        const markedUnit = s.suggestedPrice || (serviceDirectCost / pricing.markupDivisor);
-        const unit = s.finalUnitPrice !== undefined ? s.finalUnitPrice : markedUnit;
-        baseTotal += unit * s.quantity;
+        const { practicedUnitPrice } = getServicePricing(s, pricing.markupDivisor, registryItems);
+        baseTotal += practicedUnitPrice * s.quantity;
       });
     });
     return baseTotal - (newQuote.manualDiscount || 0);
-  }, [newQuote, pricing.markupDivisor]);
+  }, [newQuote, pricing.markupDivisor, materials, registryItems]);
 
   const handleEditQuote = (q: Quote) => {
     setNewQuote(q);

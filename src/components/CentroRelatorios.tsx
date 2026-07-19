@@ -887,9 +887,8 @@ const CentroRelatorios: React.FC = () => {
         <div className="bg-white p-8 md:p-12 rounded-xl border border-slate-200 shadow-sm min-h-[297mm] max-w-[210mm] mx-auto print:m-0 print:border-none print:shadow-none print:p-0">
           <div className="border-b-2 border-slate-900 pb-6 mb-8">
             <h1 className="text-2xl font-black text-slate-900 uppercase tracking-tighter">
-              {selectedReport.id === 'ind_corte' ? 'MAPA DE CORTE - DIÁRIO' : 
+              {selectedReport.id === 'ind_corte' ? 'MAPA DE CORTE - DIÁRIO' :
                selectedReport.id === 'ind_acabamento' ? 'MAPA DE ACABAMENTO E POLIMENTO' :
-               selectedReport.id === 'ind_fase' ? 'RELATÓRIO GERENCIAL: FLUXO DE VENDAS POR FASE' :
                selectedReport.title}
             </h1>
             <p className="text-xs text-slate-500 font-bold uppercase tracking-widest mt-2">Relatório Gerado em: {new Date().toLocaleDateString('pt-BR')} às {new Date().toLocaleTimeString('pt-BR')}</p>
@@ -917,25 +916,8 @@ const CentroRelatorios: React.FC = () => {
               ) : selectedReport.id === 'historico_registros' ? (
                 renderHistoricoRegistrosTable()
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse print:w-full">
-                    <thead>
-                      <tr className="border-b-2 border-slate-200">
-                        <th className="py-3 px-4 text-[10px] font-black text-slate-500 uppercase tracking-widest">ID</th>
-                        <th className="py-3 px-4 text-[10px] font-black text-slate-500 uppercase tracking-widest">Descrição</th>
-                        <th className="py-3 px-4 text-[10px] font-black text-slate-500 uppercase tracking-widest text-right">Valor / Info</th>
-                      </tr>
-                    </thead>
-                    <tbody className="text-sm">
-                      {[1, 2, 3, 4, 5].map(i => (
-                        <tr key={i} className="border-b border-slate-100 even:bg-slate-50 print:even:bg-slate-100">
-                          <td className="py-3 px-4 font-mono text-xs text-slate-500">#00{i}</td>
-                          <td className="py-3 px-4 font-bold text-slate-700">Dado de Exemplo {i}</td>
-                          <td className="py-3 px-4 font-bold text-slate-900 text-right">---</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div className="py-16 text-center text-slate-400 font-bold uppercase text-xs italic">
+                  Nenhum modelo de relatório encontrado para "{selectedReport.title}".
                 </div>
               )}
             </>

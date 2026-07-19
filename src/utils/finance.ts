@@ -1,5 +1,39 @@
 
-import { BankAccount, PayableAccount, ReceivableAccount } from '../types';
+import { BankAccount, PayableAccount, ReceivableAccount, Material, RegistryItem, TechnicalItem, TechnicalFinish, TechnicalService } from '../types';
+
+export interface LinePricing {
+  directCost: number;
+  suggestedUnitPrice: number;
+  practicedUnitPrice: number;
+}
+
+// Fonte única do cálculo material → markup → preço final para um item técnico (chapa/peça).
+// Usada por QuoteManager, QuotePreview e ProfessionalProposal para não haver três cópias
+// da mesma fórmula podendo divergir com o tempo.
+export const getItemPricing = (item: TechnicalItem, markupDivisor: number, materials: Material[]): LinePricing => {
+  const reg = materials.find(m => m.id === item.materialId);
+  const cost = reg ? reg.costPerM2 : item.materialCost;
+  const directCost = cost * 1.1;
+  const suggestedUnitPrice = item.suggestedPrice || (directCost / markupDivisor);
+  const practicedUnitPrice = item.finalUnitPrice !== undefined ? item.finalUnitPrice : suggestedUnitPrice;
+  return { directCost, suggestedUnitPrice, practicedUnitPrice };
+};
+
+export const getFinishPricing = (finish: TechnicalFinish, markupDivisor: number, registryItems: RegistryItem[]): LinePricing => {
+  const reg = registryItems.find(ri => ri.id === finish.registryId || ri.name === finish.description);
+  const directCost = reg ? reg.cost : finish.costPerMeter;
+  const suggestedUnitPrice = finish.suggestedPrice || (directCost / markupDivisor);
+  const practicedUnitPrice = finish.finalUnitPrice !== undefined ? finish.finalUnitPrice : suggestedUnitPrice;
+  return { directCost, suggestedUnitPrice, practicedUnitPrice };
+};
+
+export const getServicePricing = (service: TechnicalService, markupDivisor: number, registryItems: RegistryItem[]): LinePricing => {
+  const reg = registryItems.find(ri => ri.id === service.registryId || ri.name === service.description);
+  const directCost = reg ? reg.cost : service.costPerUnit;
+  const suggestedUnitPrice = service.suggestedPrice || (directCost / markupDivisor);
+  const practicedUnitPrice = service.finalUnitPrice !== undefined ? service.finalUnitPrice : suggestedUnitPrice;
+  return { directCost, suggestedUnitPrice, practicedUnitPrice };
+};
 
 export interface PricingInput {
   materialCost: number;
@@ -97,29 +131,27 @@ export const calculateFinalPrice = (input: PricingInput): PricingResult => {
   };
 };
 
-export const calculatePracticedPrice = (environments: any[], markupDivisor: number): number => {
-  let total = 0;
-  environments.forEach(env => {
-    env.items.forEach((it: any) => {
-      const itemDirectCost = (it.area * it.materialCost * 1.1);
-      const itemSuggested = (itemDirectCost / markupDivisor);
-      const unit = it.finalUnitPrice !== undefined ? it.finalUnitPrice : (itemSuggested / (it.area || 1));
-      total += unit * (it.area || 1);
-    });
-    env.finishes.forEach((f: any) => {
-      const finishDirectCost = f.costPerMeter * f.linearMeters;
-      const finishSuggested = (finishDirectCost / markupDivisor);
-      const unit = f.finalUnitPrice !== undefined ? f.finalUnitPrice : (finishSuggested / f.linearMeters);
-      total += unit * f.linearMeters;
-    });
-    env.services.forEach((s: any) => {
-      const serviceDirectCost = s.costPerUnit * s.quantity;
-      const serviceSuggested = (serviceDirectCost / markupDivisor);
-      const unit = s.finalUnitPrice !== undefined ? s.finalUnitPrice : (serviceSuggested / s.quantity);
-      total += unit * s.quantity;
-    });
+// Soma exatamente `totalAmount` (em reais) dividido em `count` parcelas, sem deriva de
+// arredondamento: calcula em centavos e joga o resto da divisão inteira na última parcela.
+export const splitInstallmentAmounts = (totalAmount: number, count: number): number[] => {
+  if (count <= 1) return [totalAmount];
+  const totalCents = Math.round(totalAmount * 100);
+  const baseCents = Math.floor(totalCents / count);
+  const remainderCents = totalCents - baseCents * count;
+  return Array.from({ length: count }, (_, idx) => {
+    const isLast = idx === count - 1;
+    return (baseCents + (isLast ? remainderCents : 0)) / 100;
   });
-  return total;
+};
+
+// Soma `monthsToAdd` meses a `date` "prendendo" o dia no último dia válido do mês de destino,
+// em vez de deixar o JS rolar para o mês seguinte (ex.: 31/jan + 1 mês vira 28/fev, não 3/mar).
+export const addMonthsClamped = (date: Date, monthsToAdd: number): Date => {
+  const day = date.getDate();
+  const firstOfTargetMonth = new Date(date.getFullYear(), date.getMonth() + monthsToAdd, 1);
+  const lastDayOfTargetMonth = new Date(firstOfTargetMonth.getFullYear(), firstOfTargetMonth.getMonth() + 1, 0).getDate();
+  firstOfTargetMonth.setDate(Math.min(day, lastDayOfTargetMonth));
+  return firstOfTargetMonth;
 };
 
 export interface SaldoConta {

@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { User, UserRole, BankAccount, ChartOfAccount, PayableAccount, ReceivableAccount } from '../types';
 import { DataService, STORAGE_KEYS } from '../services/dataService';
 import { formatCurrency } from '../utils/currency';
-import { calcularSaldos } from '../utils/finance';
+import { calcularSaldos, splitInstallmentAmounts, addMonthsClamped } from '../utils/finance';
 import ConciliacaoBancaria from './ConciliacaoBancaria';
 import DiarioCaixa, { checkDateBlocked } from './DiarioCaixa';
 
@@ -204,12 +204,11 @@ const FinanceiroManager: React.FC<FinanceiroManagerProps> = ({ user, initialTab 
     }
 
     const groupId = Date.now().toString();
-    const baseAmount = (payableData.amount || 0) / installmentsCount;
-    
+    const installmentAmounts = splitInstallmentAmounts(payableData.amount || 0, installmentsCount);
+
     for (let i = 1; i <= installmentsCount; i++) {
-      const dueDate = new Date(payableData.dueDate || '');
-      dueDate.setMonth(dueDate.getMonth() + (i - 1));
-      
+      const dueDate = addMonthsClamped(new Date((payableData.dueDate || '') + 'T12:00:00'), i - 1);
+
       const item: PayableAccount = {
         id: payableData.id && installmentsCount === 1 ? payableData.id : Math.random().toString(36).substr(2, 9),
         description: payableData.description || '',
@@ -217,7 +216,7 @@ const FinanceiroManager: React.FC<FinanceiroManagerProps> = ({ user, initialTab 
         bankAccountId: payableData.bankAccountId || '',
         chartOfAccountId: payableData.chartOfAccountId || '',
         dueDate: dueDate.toISOString().split('T')[0],
-        amount: baseAmount,
+        amount: installmentAmounts[i - 1],
         status: payableData.status || 'Pendente',
         notes: payableData.notes || '',
         createdAt: payableData.createdAt || new Date().toISOString(),
@@ -227,7 +226,7 @@ const FinanceiroManager: React.FC<FinanceiroManagerProps> = ({ user, initialTab 
           groupId
         } : undefined
       };
-      
+
       await DataService.syncItem(STORAGE_KEYS.PAYABLES, item);
     }
     
@@ -351,12 +350,11 @@ const FinanceiroManager: React.FC<FinanceiroManagerProps> = ({ user, initialTab 
     }
 
     const groupId = Date.now().toString();
-    const baseAmount = (receivableData.amount || 0) / installmentsCount;
-    
+    const installmentAmounts = splitInstallmentAmounts(receivableData.amount || 0, installmentsCount);
+
     for (let i = 1; i <= installmentsCount; i++) {
-      const dueDate = new Date(receivableData.dueDate || '');
-      dueDate.setMonth(dueDate.getMonth() + (i - 1));
-      
+      const dueDate = addMonthsClamped(new Date((receivableData.dueDate || '') + 'T12:00:00'), i - 1);
+
       const item: ReceivableAccount = {
         id: receivableData.id && installmentsCount === 1 ? receivableData.id : Math.random().toString(36).substr(2, 9),
         description: receivableData.description || '',
@@ -364,7 +362,7 @@ const FinanceiroManager: React.FC<FinanceiroManagerProps> = ({ user, initialTab 
         bankAccountId: receivableData.bankAccountId || '',
         chartOfAccountId: receivableData.chartOfAccountId || '',
         dueDate: dueDate.toISOString().split('T')[0],
-        amount: baseAmount,
+        amount: installmentAmounts[i - 1],
         status: receivableData.status || 'Pendente',
         notes: receivableData.notes || '',
         createdAt: receivableData.createdAt || new Date().toISOString(),
@@ -374,7 +372,7 @@ const FinanceiroManager: React.FC<FinanceiroManagerProps> = ({ user, initialTab 
           groupId
         } : undefined
       };
-      
+
       await DataService.syncItem(STORAGE_KEYS.RECEIVABLES, item);
     }
     

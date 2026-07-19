@@ -178,8 +178,6 @@ const DiarioCaixa: React.FC<DiarioCaixaProps> = ({ payables, receivables, bankAc
 
   }, [payables, receivables, bankAccounts, selectedAccountId, selectedMonth, closings]);
 
-  console.log('dayEntries', dayEntries);
-
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const handleFecharDia = async (entry: DayEntry) => {
     const confirmar = window.confirm(

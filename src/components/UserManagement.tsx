@@ -193,6 +193,7 @@ const UserManagement: React.FC<UserManagementProps> = () => {
     e.preventDefault();
     
     if (activeTab === 'clientes' && !isDocumentValid(editingItem.document)) {
+      alert("CPF/CNPJ inválido. Corrija o documento antes de salvar (veja o campo destacado em vermelho).");
       return;
     }
 
