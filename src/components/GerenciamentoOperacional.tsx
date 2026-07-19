@@ -115,43 +115,6 @@ const GerenciamentoOperacional: React.FC = () => {
     }
   };
 
-  const handleFinishOrder = async (quoteId: string, taskId: string | null) => {
-    if (!window.confirm('Deseja finalizar este pedido? Ele sairá do painel operacional e irá para o histórico de vendas concluídas.')) {
-      return;
-    }
-
-    const now = new Date().toISOString();
-    
-    try {
-      // 1. Atualizar Orçamento
-      const quote = quotes.find(q => q.id === quoteId);
-      if (quote) {
-        const updatedQuote = { ...quote, status: QuoteStatus.ARCHIVED, updatedAt: now };
-        await DataService.syncItem(STORAGE_KEYS.QUOTES, updatedQuote);
-        setQuotes(prev => prev.map(q => q.id === quoteId ? updatedQuote : q));
-      }
-
-      // 2. Atualizar Tarefa de Produção
-      if (taskId) {
-        const task = tasks.find(t => t.id === taskId);
-        if (task) {
-          const updatedTask = { 
-            ...task, 
-            status: ProductionStatus.DELIVERED, 
-            dataFinalizacao: now,
-            updatedAt: now 
-          };
-          await DataService.syncItem(STORAGE_KEYS.PRODUCTION, updatedTask);
-          setTasks(prev => prev.map(t => t.id === taskId ? updatedTask : t));
-        }
-      }
-
-    } catch (error) {
-      console.error("Erro ao finalizar pedido:", error);
-      alert("Erro ao finalizar pedido.");
-    }
-  };
-
   const handleRevertQuote = async (quoteId: string, taskId: string | null) => {
     setIsLoading(true);
     try {
@@ -205,10 +168,11 @@ const GerenciamentoOperacional: React.FC = () => {
         deliveryDate: task?.deliveryDate || quote.deliveryDate || null
       };
     });
-    // Não há filtro adicional aqui: a linha some sozinha quando handleFinishOrder arquiva
-    // o orçamento (deixa de ser QuoteStatus.CLOSED). Antes, esta função escondia a linha
-    // assim que o romaneio era emitido, o que também escondia (sem querer) o botão
-    // "Finalizar e Arquivar" antes que a Logística pudesse confirmar a entrega.
+    // Não há filtro adicional aqui: a linha some sozinha quando a Logística confirma a
+    // entrega (LogisticaEntregas.tsx arquiva o orçamento atomicamente nesse momento,
+    // então ele deixa de ser QuoteStatus.CLOSED). Antes, esta função escondia a linha
+    // assim que o romaneio era emitido, escondendo também (sem querer) qualquer ação
+    // que devesse esperar a confirmação da Logística.
   }, [quotes, tasks, clients, users]);
 
   const handleUpdateDeliveryDate = async (taskId: string | null, quoteId: string, newDate: string) => {
@@ -446,15 +410,6 @@ const GerenciamentoOperacional: React.FC = () => {
                           >
                             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0" /></svg>
                             Gerar Romaneio
-                          </button>
-                        )}
-                        {row.status === ProductionStatus.DELIVERED && (
-                          <button
-                            onClick={() => handleFinishOrder(row.quoteId, row.taskId)}
-                            className="px-4 py-2 rounded-lg font-black text-[9px] uppercase tracking-widest transition-all shadow-sm bg-emerald-600 text-white hover:bg-emerald-700 active:scale-95 flex items-center gap-2"
-                          >
-                            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>
-                            Finalizar e Arquivar
                           </button>
                         )}
                       </div>

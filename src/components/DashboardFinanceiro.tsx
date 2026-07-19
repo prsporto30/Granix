@@ -72,6 +72,9 @@ const DashboardFinanceiro: React.FC<DashboardFinanceiroProps> = ({
     const chartDed = chartOfAccounts
       .filter(c => c.group === 'DEDUÇÕES DE VENDAS')
       .map(c => c.id);
+    const chartDespOp = chartOfAccounts
+      .filter(c => c.group === 'DESPESAS OPERACIONAIS - COMERCIAIS' || c.group === 'DESPESAS OPERACIONAIS - ADMINISTRATIVAS')
+      .map(c => c.id);
 
     // Receita Bruta: recebíveis com competência (dueDate) no mês, contas do grupo RECEITA BRUTA
     const receitaBruta = receivables
@@ -103,14 +106,15 @@ const DashboardFinanceiro: React.FC<DashboardFinanceiroProps> = ({
       )
       .reduce((sum, p) => sum + p.amount, 0);
 
-    // Despesas operacionais: demais pagáveis do mês, exceto CPV e Deduções (já contabilizadas acima) e transferências
+    // Despesas operacionais: só os grupos Comerciais e Administrativas, igual ao DRE Gerencial.
+    // Lançamentos de outros grupos (não operacionais, outras despesas, não classificado) ficam
+    // de fora do EBITDA — no DRE eles só entram depois, no Lucro Líquido.
     const despOp = payables
       .filter(p =>
         String(p.status) !== 'Cancelado' &&
         p.provider !== 'Transferência entre Contas' &&
         p.dueDate?.startsWith(selectedMonth) &&
-        !chartCpv.includes(p.chartOfAccountId) &&
-        !chartDed.includes(p.chartOfAccountId)
+        chartDespOp.includes(p.chartOfAccountId)
       )
       .reduce((sum, p) => sum + p.amount, 0);
 
@@ -364,7 +368,7 @@ const DashboardFinanceiro: React.FC<DashboardFinanceiroProps> = ({
             Resultado do Mês
           </h3>
           <p className="text-xs text-slate-500">
-            {new Date(selectedMonth + '-01').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })} — regime de competência
+            {new Date(selectedMonth + '-01T12:00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })} — regime de competência
           </p>
         </div>
 
