@@ -142,6 +142,17 @@ const CentroRelatorios: React.FC = () => {
     return openQuotes.reduce((acc, q) => acc + q.totalValue, 0);
   }, [openQuotes]);
 
+  // Retorna a data de entrega e se ela é aproximada (não vem do campo de finalização da tarefa),
+  // ou null quando não há nenhum sinal de entrega confiável (não usa createdAt do orçamento como
+  // substituto, pois isso pode classificar a venda no mês errado).
+  const getDeliveryInfo = (quote: Quote): { date: Date; isApproximate: boolean } | null => {
+    const task = (productionTasks || []).find(t => t.quoteId === quote.id);
+    if (!task) return null;
+    if (task.dataFinalizacao) return { date: new Date(task.dataFinalizacao), isApproximate: false };
+    if (task.updatedAt) return { date: new Date(task.updatedAt), isApproximate: true };
+    return null;
+  };
+
   const deliveredSales = useMemo(() => {
     if (selectedReport?.id !== 'log_entregues') return [];
 
@@ -149,32 +160,20 @@ const CentroRelatorios: React.FC = () => {
     const currentMonth = now.getMonth();
     const currentYear = now.getFullYear();
 
-    return (quotes || []).filter(q => {
-      if (q.status !== QuoteStatus.ARCHIVED) return false;
-      
-      const task = (productionTasks || []).find(t => t.quoteId === q.id);
-      let deliveryDate = new Date(q.createdAt);
-      if (task && task.dataFinalizacao) {
-        deliveryDate = new Date(task.dataFinalizacao);
-      } else if (task && task.updatedAt) {
-        deliveryDate = new Date(task.updatedAt);
-      }
-
-      return deliveryDate.getMonth() === currentMonth && deliveryDate.getFullYear() === currentYear;
-    }).map(q => {
-      const task = (productionTasks || []).find(t => t.quoteId === q.id);
-      let deliveryDate = new Date(q.createdAt);
-      if (task && task.dataFinalizacao) {
-        deliveryDate = new Date(task.dataFinalizacao);
-      } else if (task && task.updatedAt) {
-        deliveryDate = new Date(task.updatedAt);
-      }
-      
-      return {
-        quote: q,
-        deliveryDate
-      };
-    }).sort((a, b) => b.deliveryDate.getTime() - a.deliveryDate.getTime());
+    return (quotes || [])
+      .filter(q => q.status === QuoteStatus.ARCHIVED)
+      .map(q => ({ quote: q, delivery: getDeliveryInfo(q) }))
+      .filter((item): item is { quote: Quote; delivery: { date: Date; isApproximate: boolean } } =>
+        !!item.delivery &&
+        item.delivery.date.getMonth() === currentMonth &&
+        item.delivery.date.getFullYear() === currentYear
+      )
+      .map(({ quote, delivery }) => ({
+        quote,
+        deliveryDate: delivery.date,
+        isApproximate: delivery.isApproximate
+      }))
+      .sort((a, b) => b.deliveryDate.getTime() - a.deliveryDate.getTime());
   }, [quotes, productionTasks, selectedReport]);
 
   const totalDeliveredSales = useMemo(() => {
@@ -469,12 +468,24 @@ const CentroRelatorios: React.FC = () => {
           </tr>
         </thead>
         <tbody className="text-sm">
-          {(deliveredSales || []).map(({ quote, deliveryDate }) => {
+          {(deliveredSales || []).map(({ quote, deliveryDate, isApproximate }) => {
             const client = (clients || []).find(c => c.id === quote.clientId);
             const seller = (users || []).find(u => u.id === quote.sellerId);
             return (
               <tr key={quote.id} className="border-b border-slate-100 even:bg-slate-50 print:even:bg-slate-100">
-                <td className="py-3 px-4 font-mono text-xs text-slate-500">{deliveryDate.toLocaleDateString('pt-BR')}</td>
+                <td className="py-3 px-4 font-mono text-xs text-slate-500">
+                  <div className="flex items-center gap-1.5">
+                    {deliveryDate.toLocaleDateString('pt-BR')}
+                    {isApproximate && (
+                      <span
+                        className="px-1.5 py-0.5 bg-amber-100 text-amber-700 text-[8px] font-black uppercase tracking-widest rounded print:bg-transparent print:border print:border-amber-400"
+                        title="Data aproximada: a tarefa de produção não tem data de finalização registrada, usamos a última atualização dela."
+                      >
+                        Aproximado
+                      </span>
+                    )}
+                  </div>
+                </td>
                 <td className="py-3 px-4 font-bold text-slate-700">{client?.name || 'Cliente Avulso'}</td>
                 <td className="py-3 px-4 text-xs text-slate-600">{getMaterialsForQuote(quote.id)}</td>
                 <td className="py-3 px-4 text-slate-600">{seller?.name || 'Sistema'}</td>
