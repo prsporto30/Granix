@@ -131,31 +131,6 @@ export const calculateFinalPrice = (input: PricingInput): PricingResult => {
   };
 };
 
-export const calculatePracticedPrice = (environments: any[], markupDivisor: number): number => {
-  let total = 0;
-  environments.forEach(env => {
-    env.items.forEach((it: any) => {
-      const itemDirectCost = (it.area * it.materialCost * 1.1);
-      const itemSuggested = (itemDirectCost / markupDivisor);
-      const unit = it.finalUnitPrice !== undefined ? it.finalUnitPrice : (itemSuggested / (it.area || 1));
-      total += unit * (it.area || 1);
-    });
-    env.finishes.forEach((f: any) => {
-      const finishDirectCost = f.costPerMeter * f.linearMeters;
-      const finishSuggested = (finishDirectCost / markupDivisor);
-      const unit = f.finalUnitPrice !== undefined ? f.finalUnitPrice : (finishSuggested / f.linearMeters);
-      total += unit * f.linearMeters;
-    });
-    env.services.forEach((s: any) => {
-      const serviceDirectCost = s.costPerUnit * s.quantity;
-      const serviceSuggested = (serviceDirectCost / markupDivisor);
-      const unit = s.finalUnitPrice !== undefined ? s.finalUnitPrice : (serviceSuggested / s.quantity);
-      total += unit * s.quantity;
-    });
-  });
-  return total;
-};
-
 // Soma exatamente `totalAmount` (em reais) dividido em `count` parcelas, sem deriva de
 // arredondamento: calcula em centavos e joga o resto da divisão inteira na última parcela.
 export const splitInstallmentAmounts = (totalAmount: number, count: number): number[] => {
