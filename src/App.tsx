@@ -9,6 +9,7 @@ import LogisticaEntregas from './components/LogisticaEntregas';
 import Recuperacao from './components/Recuperacao';
 import CentroRelatorios from './components/CentroRelatorios';
 import AgendaProducao from './components/AgendaProducao';
+import GerenciamentoOperacional from './components/GerenciamentoOperacional';
 import FinanceiroManager from './components/FinanceiroManager';
 import CentroProducao from './components/CentroProducao';
 import DREGerencial from './components/DREGerencial';
@@ -36,7 +37,7 @@ const VIEW_ACCESS: Partial<Record<string, UserRole[]>> = {
 };
 
 const App: React.FC = () => {
-  const [currentView, setCurrentView] = useState<'quotes' | 'vendas' | 'producao' | 'logistica' | 'agenda' | 'entities' | 'technical' | 'admin' | 'dashboard_comercial' | 'dashboard_producao' | 'dashboard_financeiro' | 'dre' | 'reports_center' | 'finance' | 'finance_config'>('quotes');
+  const [currentView, setCurrentView] = useState<'quotes' | 'vendas' | 'producao' | 'gestao_operacional' | 'logistica' | 'agenda' | 'entities' | 'technical' | 'admin' | 'dashboard_comercial' | 'dashboard_producao' | 'dashboard_financeiro' | 'dre' | 'reports_center' | 'finance' | 'finance_config'>('quotes');
   const [quoteToEdit, setQuoteToEdit] = useState<string | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -205,6 +206,7 @@ const App: React.FC = () => {
       group: 'OPERACIONAL', 
       icon: 'M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2' 
     },
+    { id: 'gestao_operacional', label: 'Gestão Operacional', group: 'OPERACIONAL', icon: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
     { id: 'agenda', label: 'Agenda de Produção', group: 'OPERACIONAL', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 00-2 2z' },
     { id: 'logistica', label: 'Romaneios e Entregas', group: 'OPERACIONAL', icon: 'M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0zM13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0' },
     
@@ -431,6 +433,7 @@ const App: React.FC = () => {
             {currentView === 'quotes' && <QuoteManager user={currentUser} companyData={companyData} initialEditQuoteId={quoteToEdit} onClearEditQuote={() => setQuoteToEdit(null)} />}
             {currentView === 'vendas' && <Recuperacao user={currentUser} onNavigateToQuotes={(quoteId) => { if (quoteId) setQuoteToEdit(quoteId); setCurrentView('quotes'); }} />}
             {currentView === 'producao' && <CentroProducao user={currentUser} companyData={companyData} />}
+            {currentView === 'gestao_operacional' && <GerenciamentoOperacional />}
             {currentView === 'agenda' && <AgendaProducao />}
             {currentView === 'logistica' && <LogisticaEntregas />}
             {currentView === 'entities' && <UserManagement user={currentUser} />}

@@ -204,12 +204,11 @@ const GerenciamentoOperacional: React.FC = () => {
         status: task?.status || ProductionStatus.CLOSED_SALE,
         deliveryDate: task?.deliveryDate || quote.deliveryDate || null
       };
-    }).filter(row => {
-      // Hide if Romaneio is emitted OR status is DELIVERED
-      if (row.romaneioEmitidoAt) return false;
-      if (row.status === ProductionStatus.DELIVERED) return false;
-      return true;
     });
+    // Não há filtro adicional aqui: a linha some sozinha quando handleFinishOrder arquiva
+    // o orçamento (deixa de ser QuoteStatus.CLOSED). Antes, esta função escondia a linha
+    // assim que o romaneio era emitido, o que também escondia (sem querer) o botão
+    // "Finalizar e Arquivar" antes que a Logística pudesse confirmar a entrega.
   }, [quotes, tasks, clients, users]);
 
   const handleUpdateDeliveryDate = async (taskId: string | null, quoteId: string, newDate: string) => {
@@ -449,8 +448,8 @@ const GerenciamentoOperacional: React.FC = () => {
                             Gerar Romaneio
                           </button>
                         )}
-                        {(row.romaneioEmitidoAt || row.status === ProductionStatus.DELIVERY) && (
-                          <button 
+                        {row.status === ProductionStatus.DELIVERED && (
+                          <button
                             onClick={() => handleFinishOrder(row.quoteId, row.taskId)}
                             className="px-4 py-2 rounded-lg font-black text-[9px] uppercase tracking-widest transition-all shadow-sm bg-emerald-600 text-white hover:bg-emerald-700 active:scale-95 flex items-center gap-2"
                           >
@@ -711,8 +710,6 @@ const GerenciamentoOperacional: React.FC = () => {
                             {(() => {
                               // 1. Mapeamento Flexível
                               let items = env.items || (env as any).pecas || (env as any).products || (env as any).detalhes || [];
-                              
-                              console.log('Peças encontradas (Corte):', items, 'Ambiente:', env);
 
                               // 2. Verificação de Estrutura (Fallback para o orçamento original)
                               if ((!items || Object.keys(items).length === 0) && selectedQuoteForOS.id) {
@@ -721,7 +718,6 @@ const GerenciamentoOperacional: React.FC = () => {
                                   const originalEnv = originalQuote.environments?.find(e => e.id === env.id || e.name === env.name);
                                   if (originalEnv) {
                                     items = originalEnv.items || (originalEnv as any).pecas || (originalEnv as any).products || (originalEnv as any).detalhes || [];
-                                    console.log('Peças encontradas no fallback (Corte):', items);
                                   }
                                 }
                               }
@@ -818,8 +814,6 @@ const GerenciamentoOperacional: React.FC = () => {
                               {(() => {
                                 // 1. Mapeamento Flexível
                                 let items = env.items || (env as any).pecas || (env as any).products || (env as any).detalhes || [];
-                                
-                                console.log('Peças encontradas (Romaneio):', items, 'Ambiente:', env);
 
                                 // 2. Verificação de Estrutura (Fallback para o orçamento original)
                                 if ((!items || Object.keys(items).length === 0) && selectedQuoteForOS.id) {
@@ -828,7 +822,6 @@ const GerenciamentoOperacional: React.FC = () => {
                                     const originalEnv = originalQuote.environments?.find(e => e.id === env.id || e.name === env.name);
                                     if (originalEnv) {
                                       items = originalEnv.items || (originalEnv as any).pecas || (originalEnv as any).products || (originalEnv as any).detalhes || [];
-                                      console.log('Peças encontradas no fallback (Romaneio):', items);
                                     }
                                   }
                                 }
