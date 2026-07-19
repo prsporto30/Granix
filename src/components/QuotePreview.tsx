@@ -2,7 +2,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { Quote, User, Architect, TechnicalItem, Material, RegistryItem } from '../types';
 import { formatCurrency, maskCurrency, parseCurrencyInput } from '../utils/currency';
-import { calculateFinalPrice, PricingResult } from '../utils/finance';
+import { calculateFinalPrice, PricingResult, getItemPricing, getFinishPricing, getServicePricing } from '../utils/finance';
 import { DataService, STORAGE_KEYS } from '../services/dataService';
 
 interface QuotePreviewProps {
@@ -113,25 +113,13 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({
     let sum = 0;
     quote.environments.forEach(env => {
       env.items.forEach(it => {
-        const reg = materials.find(m => m.id === it.materialId);
-        const cost = reg ? reg.costPerM2 : it.materialCost;
-        const itemDirectCost = cost * 1.1;
-        const markedUnit = it.suggestedPrice || (itemDirectCost / pricing.markupDivisor);
-        sum += (it.finalUnitPrice !== undefined ? it.finalUnitPrice : markedUnit) * (it.area || 1);
+        sum += getItemPricing(it, pricing.markupDivisor, materials).practicedUnitPrice * (it.area || 1);
       });
       env.finishes.forEach(f => {
-        const reg = registryItems.find(ri => ri.id === f.registryId || ri.name === f.description);
-        const cost = reg ? reg.cost : f.costPerMeter;
-        const finishDirectCost = cost;
-        const markedUnit = f.suggestedPrice || (finishDirectCost / pricing.markupDivisor);
-        sum += f.linearMeters * (f.finalUnitPrice !== undefined ? f.finalUnitPrice : markedUnit);
+        sum += f.linearMeters * getFinishPricing(f, pricing.markupDivisor, registryItems).practicedUnitPrice;
       });
       env.services.forEach(s => {
-        const reg = registryItems.find(ri => ri.id === s.registryId || ri.name === s.description);
-        const cost = reg ? reg.cost : s.costPerUnit;
-        const serviceDirectCost = cost;
-        const markedUnit = s.suggestedPrice || (serviceDirectCost / pricing.markupDivisor);
-        sum += s.quantity * (s.finalUnitPrice !== undefined ? s.finalUnitPrice : markedUnit);
+        sum += s.quantity * getServicePricing(s, pricing.markupDivisor, registryItems).practicedUnitPrice;
       });
     });
     return sum;
@@ -167,33 +155,21 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({
 
     quote.environments.forEach(env => {
       env.items.forEach(it => {
-        const reg = materials.find(m => m.id === it.materialId);
-        const cost = reg ? reg.costPerM2 : it.materialCost;
-        const itemDirectCost = cost * 1.1;
-        const markedUnit = it.suggestedPrice || (itemDirectCost / pricing.markupDivisor);
-        const currentPrice = it.finalUnitPrice !== undefined ? it.finalUnitPrice : markedUnit;
-        if (currentPrice < markedUnit - 0.01) {
+        const { suggestedUnitPrice, practicedUnitPrice } = getItemPricing(it, pricing.markupDivisor, materials);
+        if (practicedUnitPrice < suggestedUnitPrice - 0.01) {
           // Individual item below suggested is a warning, but below break-even is critical
           itemsBelowMarkup.push(it.description || 'Item sem descrição');
         }
       });
       env.finishes.forEach(f => {
-        const reg = registryItems.find(ri => ri.id === f.registryId || ri.name === f.description);
-        const cost = reg ? reg.cost : f.costPerMeter;
-        const finishDirectCost = cost;
-        const markedUnit = f.suggestedPrice || (finishDirectCost / pricing.markupDivisor);
-        const currentPrice = f.finalUnitPrice !== undefined ? f.finalUnitPrice : markedUnit;
-        if (currentPrice < markedUnit - 0.01) {
+        const { suggestedUnitPrice, practicedUnitPrice } = getFinishPricing(f, pricing.markupDivisor, registryItems);
+        if (practicedUnitPrice < suggestedUnitPrice - 0.01) {
           itemsBelowMarkup.push(f.description);
         }
       });
       env.services.forEach(s => {
-        const reg = registryItems.find(ri => ri.id === s.registryId || ri.name === s.description);
-        const cost = reg ? reg.cost : s.costPerUnit;
-        const serviceDirectCost = cost;
-        const markedUnit = s.suggestedPrice || (serviceDirectCost / pricing.markupDivisor);
-        const currentPrice = s.finalUnitPrice !== undefined ? s.finalUnitPrice : markedUnit;
-        if (currentPrice < markedUnit - 0.01) {
+        const { suggestedUnitPrice, practicedUnitPrice } = getServicePricing(s, pricing.markupDivisor, registryItems);
+        if (practicedUnitPrice < suggestedUnitPrice - 0.01) {
           itemsBelowMarkup.push(s.description);
         }
       });
@@ -241,25 +217,13 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({
     let newTotalItemsValue = 0;
     newEnvs.forEach((env: any) => {
       env.items.forEach((it: any) => {
-        const reg = materials.find(m => m.id === it.materialId);
-        const cost = reg ? reg.costPerM2 : it.materialCost;
-        const itemDirectCost = cost * 1.1;
-        const markedUnit = it.suggestedPrice || (itemDirectCost / pricing.markupDivisor);
-        newTotalItemsValue += (it.finalUnitPrice !== undefined ? it.finalUnitPrice : markedUnit) * (it.area || 1);
+        newTotalItemsValue += getItemPricing(it, pricing.markupDivisor, materials).practicedUnitPrice * (it.area || 1);
       });
       env.finishes.forEach((f: any) => {
-        const reg = registryItems.find(ri => ri.id === f.registryId || ri.name === f.description);
-        const cost = reg ? reg.cost : f.costPerMeter;
-        const finishDirectCost = cost;
-        const markedUnit = f.suggestedPrice || (finishDirectCost / pricing.markupDivisor);
-        newTotalItemsValue += f.linearMeters * (f.finalUnitPrice !== undefined ? f.finalUnitPrice : markedUnit);
+        newTotalItemsValue += f.linearMeters * getFinishPricing(f, pricing.markupDivisor, registryItems).practicedUnitPrice;
       });
       env.services.forEach((s: any) => {
-        const reg = registryItems.find(ri => ri.id === s.registryId || ri.name === s.description);
-        const cost = reg ? reg.cost : s.costPerUnit;
-        const serviceDirectCost = cost;
-        const markedUnit = s.suggestedPrice || (serviceDirectCost / pricing.markupDivisor);
-        newTotalItemsValue += s.quantity * (s.finalUnitPrice !== undefined ? s.finalUnitPrice : markedUnit);
+        newTotalItemsValue += s.quantity * getServicePricing(s, pricing.markupDivisor, registryItems).practicedUnitPrice;
       });
     });
 
@@ -310,28 +274,13 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({
                // Calculate environment subtotal
                let envSubtotal = 0;
                env.items?.forEach(it => {
-                  const reg = materials.find(m => m.id === it.materialId);
-                  const cost = reg ? reg.costPerM2 : it.materialCost;
-                  const itemDirectCost = cost * 1.1;
-                  const markedUnit = it.suggestedPrice || (itemDirectCost / pricing.markupDivisor);
-                  const currentUnit = it.finalUnitPrice !== undefined ? it.finalUnitPrice : markedUnit;
-                  envSubtotal += it.area * currentUnit;
+                  envSubtotal += it.area * getItemPricing(it, pricing.markupDivisor, materials).practicedUnitPrice;
                });
                env.finishes?.forEach(f => {
-                  const reg = registryItems.find(ri => ri.id === f.registryId || ri.name === f.description);
-                  const cost = reg ? reg.cost : f.costPerMeter;
-                  const finishDirectCost = cost;
-                  const markedUnit = f.suggestedPrice || (finishDirectCost / pricing.markupDivisor);
-                  const currentUnit = f.finalUnitPrice !== undefined ? f.finalUnitPrice : markedUnit;
-                  envSubtotal += f.linearMeters * currentUnit;
+                  envSubtotal += f.linearMeters * getFinishPricing(f, pricing.markupDivisor, registryItems).practicedUnitPrice;
                });
                env.services?.forEach(s => {
-                  const reg = registryItems.find(ri => ri.id === s.registryId || ri.name === s.description);
-                  const cost = reg ? reg.cost : s.costPerUnit;
-                  const serviceDirectCost = cost;
-                  const markedUnit = s.suggestedPrice || (serviceDirectCost / pricing.markupDivisor);
-                  const currentUnit = s.finalUnitPrice !== undefined ? s.finalUnitPrice : markedUnit;
-                  envSubtotal += s.quantity * currentUnit;
+                  envSubtotal += s.quantity * getServicePricing(s, pricing.markupDivisor, registryItems).practicedUnitPrice;
                });
 
                return (
@@ -360,11 +309,7 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({
                                        </tr>
                                        {items.map((item) => {
                                           const iIdx = (env.items || []).findIndex(orig => orig.id === item.id);
-                                          const reg = materials.find(m => m.id === item.materialId);
-                                          const cost = reg ? reg.costPerM2 : item.materialCost;
-                                          const itemDirectCost = cost * 1.1;
-                                          const markedUnit = item.suggestedPrice || (itemDirectCost / pricing.markupDivisor);
-                                          const currentUnit = item.finalUnitPrice !== undefined ? item.finalUnitPrice : markedUnit;
+                                          const currentUnit = getItemPricing(item, pricing.markupDivisor, materials).practicedUnitPrice;
                                           return (
                                              <tr key={item.id} className="hover:bg-slate-50 transition-colors">
                                                 <td className="py-2 px-4 pl-8 font-medium text-slate-800 text-xs">{item.description || 'Sem descrição'}</td>
@@ -387,11 +332,7 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({
                                        <td colSpan={4} className="py-1.5 px-4 text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Acabamentos</td>
                                     </tr>
                                     {env.finishes?.map((f, fIdx) => {
-                                       const reg = registryItems.find(ri => ri.id === f.registryId || ri.name === f.description);
-                                       const cost = reg ? reg.cost : f.costPerMeter;
-                                       const finishDirectCost = cost;
-                                       const markedUnit = f.suggestedPrice || (finishDirectCost / pricing.markupDivisor);
-                                       const currentUnit = f.finalUnitPrice !== undefined ? f.finalUnitPrice : markedUnit;
+                                       const currentUnit = getFinishPricing(f, pricing.markupDivisor, registryItems).practicedUnitPrice;
                                        return (
                                           <tr key={f.id} className="hover:bg-slate-50 transition-colors">
                                              <td className="py-2 px-4 pl-8 font-medium text-slate-800 text-xs">{f.description}</td>
@@ -413,11 +354,7 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({
                                        <td colSpan={4} className="py-1.5 px-4 text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Mercadorias e Acessórios</td>
                                     </tr>
                                     {env.services?.map((s, sIdx) => {
-                                       const reg = registryItems.find(ri => ri.id === s.registryId || ri.name === s.description);
-                                       const cost = reg ? reg.cost : s.costPerUnit;
-                                       const serviceDirectCost = cost;
-                                       const markedUnit = s.suggestedPrice || (serviceDirectCost / pricing.markupDivisor);
-                                       const currentUnit = s.finalUnitPrice !== undefined ? s.finalUnitPrice : markedUnit;
+                                       const currentUnit = getServicePricing(s, pricing.markupDivisor, registryItems).practicedUnitPrice;
                                        return (
                                           <tr key={s.id} className="hover:bg-slate-50 transition-colors">
                                              <td className="py-2 px-4 pl-8 font-medium text-slate-800 text-xs">{s.description}</td>

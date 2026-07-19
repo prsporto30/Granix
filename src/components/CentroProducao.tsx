@@ -829,6 +829,7 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
         setNewObsText('');
       } catch (error) {
         console.error('Erro ao salvar observação:', error);
+        alert('Erro ao salvar observação. Verifique sua conexão e tente novamente.');
       }
     };
 
@@ -1119,6 +1120,7 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
       setUsers(allUsers);
     } catch (error) {
       console.error('Erro ao carregar dados de produção:', error);
+      alert('Erro ao carregar dados de produção. Verifique sua conexão e recarregue a página.');
     } finally {
       setLoading(false);
     }
@@ -1167,6 +1169,7 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
       setEditTaskModal(null);
     } catch (error) {
       console.error('Erro ao salvar edição do card:', error);
+      alert('Erro ao salvar as alterações do card. Verifique sua conexão e tente novamente.');
     }
   };
 
@@ -1235,6 +1238,7 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
       setConfirmDelivery(null);
     } catch (error) {
       console.error('Erro ao atualizar status:', error);
+      alert('Erro ao atualizar o status. Verifique sua conexão e tente novamente.');
     }
   };
 

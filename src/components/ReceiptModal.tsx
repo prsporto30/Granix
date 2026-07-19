@@ -34,8 +34,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   const [amount, setAmount] = useState(0);
   const [serviceDescription, setServiceDescription] = useState('Contratação de prestação de serviço de marmoraria, incluindo fornecimento de bancadas em granitos/mármores e instalação');
   const [paymentMethod, setPaymentMethod] = useState('');
-  const [signeeName, setSigneeName] = useState('THARLEY OMENA COSTA');
-  const [city, setCity] = useState('Maceió');
+  const [signeeName, setSigneeName] = useState(() => companyData?.responsibleName || '');
+  const [city, setCity] = useState(() => companyData?.city || '');
   const [receiptDate, setReceiptDate] = useState(() => {
     return new Date().toISOString().split('T')[0];
   });
@@ -66,7 +66,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     }
 
     // Método de pagamento padrão
-    setPaymentMethod('chave Pix: 492299610000161, NUBANK');
+    setPaymentMethod(companyData?.pixKey || '');
   };
 
   const loadFromTask = (t: ProductionTask) => {
@@ -88,7 +88,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
       loadFromQuote(correspondingQuote);
     } else {
       setServiceDescription(`Contratação do fornecimento de bancadas em rocha natural e instalação das mesmas no endereço indicado, referente ao pedido ID #${t.id.slice(-6)}`);
-      setPaymentMethod('chave Pix: 492299610000161, NUBANK');
+      setPaymentMethod(companyData?.pixKey || '');
     }
   };
 
@@ -105,7 +105,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         setClientName('');
         setClientDocument('');
         setServiceDescription('Contratação de prestação de serviço de marmoraria, confecção de bancadas em rocha natural e instalação');
-        setPaymentMethod('chave Pix: 492299610000161, NUBANK');
+        setPaymentMethod(companyData?.pixKey || '');
       }
     }
   }, [isOpen, initialQuote, initialTask]);

@@ -239,6 +239,9 @@ export interface CompanyData {
   contact: string;
   policy: string;
   logo?: string;
+  city?: string;
+  pixKey?: string;
+  responsibleName?: string; // nome de quem assina os recibos por padrão
 }
 
 export interface Quote {

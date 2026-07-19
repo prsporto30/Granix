@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Quote, Client, CompanyData, User, TechnicalItem, Material, RegistryItem } from '../types';
-import { PricingResult } from '../utils/finance';
+import { PricingResult, getItemPricing, getFinishPricing, getServicePricing } from '../utils/finance';
 import { formatCurrency } from '../utils/currency';
 import { DataService, STORAGE_KEYS } from '../services/dataService';
 
@@ -153,28 +153,13 @@ const ProfessionalProposal: React.FC<ProfessionalProposalProps> = ({ quote, clie
               // Calculate environment subtotal
               let envSubtotal = 0;
               (env.items || []).forEach(it => {
-                const reg = materials.find(m => m.id === it.materialId);
-                const cost = reg ? reg.costPerM2 : it.materialCost;
-                const itemDirectCost = cost * 1.1;
-                const markedUnit = it.suggestedPrice || (itemDirectCost / pricing.markupDivisor);
-                const unit = it.finalUnitPrice !== undefined ? it.finalUnitPrice : markedUnit;
-                envSubtotal += it.area * unit;
+                envSubtotal += it.area * getItemPricing(it, pricing.markupDivisor, materials).practicedUnitPrice;
               });
               (env.finishes || []).forEach(f => {
-                const reg = registryItems.find(ri => ri.id === f.registryId || ri.name === f.description);
-                const cost = reg ? reg.cost : f.costPerMeter;
-                const finishDirectCost = cost;
-                const markedUnit = f.suggestedPrice || (finishDirectCost / pricing.markupDivisor);
-                const unit = f.finalUnitPrice !== undefined ? f.finalUnitPrice : markedUnit;
-                envSubtotal += f.linearMeters * unit;
+                envSubtotal += f.linearMeters * getFinishPricing(f, pricing.markupDivisor, registryItems).practicedUnitPrice;
               });
               (env.services || []).forEach(s => {
-                const reg = registryItems.find(ri => ri.id === s.registryId || ri.name === s.description);
-                const cost = reg ? reg.cost : s.costPerUnit;
-                const serviceDirectCost = cost;
-                const markedUnit = s.suggestedPrice || (serviceDirectCost / pricing.markupDivisor);
-                const unit = s.finalUnitPrice !== undefined ? s.finalUnitPrice : markedUnit;
-                envSubtotal += s.quantity * unit;
+                envSubtotal += s.quantity * getServicePricing(s, pricing.markupDivisor, registryItems).practicedUnitPrice;
               });
 
               return (
@@ -211,11 +196,7 @@ const ProfessionalProposal: React.FC<ProfessionalProposalProps> = ({ quote, clie
                                 </td>
                               </tr>
                               {items.map((item) => {
-                                const reg = materials.find(m => m.id === item.materialId);
-                                const cost = reg ? reg.costPerM2 : item.materialCost;
-                                const itemDirectCost = cost * 1.1;
-                                const markedUnit = item.suggestedPrice || (itemDirectCost / pricing.markupDivisor);
-                                const unit = item.finalUnitPrice !== undefined ? item.finalUnitPrice : markedUnit;
+                                const unit = getItemPricing(item, pricing.markupDivisor, materials).practicedUnitPrice;
                                 return (
                                   <tr key={item.id} className="text-[10px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50/50 transition-colors">
                                     <td className="py-2 pr-2 pl-4 font-semibold uppercase">
@@ -247,11 +228,7 @@ const ProfessionalProposal: React.FC<ProfessionalProposalProps> = ({ quote, clie
                               <td colSpan={4} className="py-1 px-4 text-[8px] font-semibold text-slate-500 uppercase tracking-wider">Acabamentos</td>
                             </tr>
                             {(env.finishes || []).map((f) => {
-                              const reg = registryItems.find(ri => ri.id === f.registryId || ri.name === f.description);
-                              const cost = reg ? reg.cost : f.costPerMeter;
-                              const finishDirectCost = cost;
-                              const markedUnit = f.suggestedPrice || (finishDirectCost / pricing.markupDivisor);
-                              const unit = f.finalUnitPrice !== undefined ? f.finalUnitPrice : markedUnit;
+                              const unit = getFinishPricing(f, pricing.markupDivisor, registryItems).practicedUnitPrice;
                               return (
                                 <tr key={f.id} className="text-[9px] sm:text-[10px] font-medium text-slate-600 hover:bg-slate-50/50 transition-colors">
                                   <td className="py-1.5 pl-4 uppercase">{f.description}</td>
@@ -270,11 +247,7 @@ const ProfessionalProposal: React.FC<ProfessionalProposalProps> = ({ quote, clie
                               <td colSpan={4} className="py-1 px-4 text-[8px] font-semibold text-slate-500 uppercase tracking-wider">Mercadorias e Acessórios</td>
                             </tr>
                             {(env.services || []).map((s) => {
-                              const reg = registryItems.find(ri => ri.id === s.registryId || ri.name === s.description);
-                              const cost = reg ? reg.cost : s.costPerUnit;
-                              const serviceDirectCost = cost;
-                              const markedUnit = s.suggestedPrice || (serviceDirectCost / pricing.markupDivisor);
-                              const unit = s.finalUnitPrice !== undefined ? s.finalUnitPrice : markedUnit;
+                              const unit = getServicePricing(s, pricing.markupDivisor, registryItems).practicedUnitPrice;
                               return (
                                 <tr key={s.id} className="text-[9px] sm:text-[10px] font-medium text-slate-600 hover:bg-slate-50/50 transition-colors">
                                   <td className="py-1.5 pl-4 uppercase">{s.description}</td>

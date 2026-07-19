@@ -68,7 +68,10 @@ const AdminSettings: React.FC<AdminSettingsProps> = () => {
     address: '',
     contact: '',
     logo: null as string | null,
-    policy: ''
+    policy: '',
+    city: '',
+    pixKey: '',
+    responsibleName: ''
   });
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -539,6 +542,20 @@ const AdminSettings: React.FC<AdminSettingsProps> = () => {
                           <p className="text-[10px] text-red-500 font-bold ml-1 uppercase italic animate-pulse">CNPJ Inválido</p>
                         )}
                      </div>
+                  </div>
+               </div>
+               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div className="space-y-2">
+                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic ml-1">Cidade (Recibos)</label>
+                     <input className="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 font-bold uppercase outline-none focus:border-emerald-600 transition-all" value={companyData.city} onChange={e => setCompanyData({...companyData, city: e.target.value})} />
+                  </div>
+                  <div className="space-y-2">
+                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic ml-1">Chave PIX Padrão (Recibos)</label>
+                     <input className="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 font-bold outline-none focus:border-emerald-600 transition-all" placeholder="Ex: chave Pix: 00000000000, Banco" value={companyData.pixKey} onChange={e => setCompanyData({...companyData, pixKey: e.target.value})} />
+                  </div>
+                  <div className="space-y-2">
+                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic ml-1">Assinante Padrão (Recibos)</label>
+                     <input className="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 font-bold uppercase outline-none focus:border-emerald-600 transition-all" value={companyData.responsibleName} onChange={e => setCompanyData({...companyData, responsibleName: e.target.value})} />
                   </div>
                </div>
                <div className="space-y-2 text-left">

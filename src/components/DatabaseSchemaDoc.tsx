@@ -13,6 +13,7 @@ const DatabaseSchemaDoc: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
+  const [lossPercentError, setLossPercentError] = useState(false);
 
   const [materials, setMaterials] = useState<Material[]>([]);
   const [registryItems, setRegistryItems] = useState<RegistryItem[]>([]);
@@ -64,6 +65,7 @@ const DatabaseSchemaDoc: React.FC = () => {
       newItem = { ...newItem, name: '', category: 'Insumo', cost: 0, yield: 100, unit: 'UND' };
     }
     setEditingItem(newItem);
+    setLossPercentError(false);
     setIsModalOpen(true);
   };
 
@@ -166,7 +168,7 @@ const DatabaseSchemaDoc: React.FC = () => {
                     {formatCurrency(item.suggestedPrice || 0)}
                   </td>
                   <td className="px-6 py-3 text-right">
-                    <button onClick={() => { setEditingItem({...item}); setIsModalOpen(true); }} className="p-2 bg-white border border-slate-200 rounded-lg text-slate-400 hover:bg-slate-900 hover:text-white transition-all shadow-sm active:scale-95">
+                    <button onClick={() => { setEditingItem({...item}); setLossPercentError(false); setIsModalOpen(true); }} className="p-2 bg-white border border-slate-200 rounded-lg text-slate-400 hover:bg-slate-900 hover:text-white transition-all shadow-sm active:scale-95">
                       <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
                     </button>
                   </td>
@@ -297,8 +299,21 @@ const DatabaseSchemaDoc: React.FC = () => {
                   </div>
                   <div className="space-y-2">
                     <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest italic ml-1">% de Perda / Desperdício</label>
-                    <input type="number" className="w-full bg-white border border-slate-300 rounded-lg px-4 py-3 font-bold outline-none focus:border-emerald-600" 
-                      value={100 - (editingItem.yield || 100)} onChange={e => setEditingItem({...editingItem, yield: 100 - (parseFloat(e.target.value) || 0)})} />
+                    <input type="number" className={`w-full bg-white border ${lossPercentError ? 'border-red-500' : 'border-slate-300'} rounded-lg px-4 py-3 font-bold outline-none focus:border-emerald-600`}
+                      value={100 - (editingItem.yield || 100)}
+                      onChange={e => {
+                        const raw = e.target.value;
+                        const parsed = parseFloat(raw);
+                        if (raw.trim() === '' || isNaN(parsed) || parsed < 0 || parsed > 100) {
+                          setLossPercentError(true);
+                          return;
+                        }
+                        setLossPercentError(false);
+                        setEditingItem({...editingItem, yield: 100 - parsed});
+                      }} />
+                    {lossPercentError && (
+                      <p className="text-[10px] text-red-500 font-bold ml-1 uppercase italic">Informe um número entre 0 e 100.</p>
+                    )}
                   </div>
                   <div className="space-y-2 bg-emerald-50 p-4 rounded-lg border border-emerald-200">
                     <label className="text-[9px] font-bold text-emerald-600 uppercase tracking-widest italic">Custo Efetivo Cloud</label>

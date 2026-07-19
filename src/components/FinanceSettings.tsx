@@ -1,46 +1,67 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { DataService, STORAGE_KEYS } from '../services/dataService';
+
+const DEFAULT_FINANCE_CONFIG = {
+  fixedMonthlyCost: 15000,
+  monthlySalesTarget: 80000,
+  targetProfitMargin: 20,
+  taxRate: 4.5,
+  cardFees: {
+    pix: 0,
+    debito: 1.5,
+    credit1: 3.0,
+    credit2: 4.5,
+    credit3: 5.5,
+    credit4: 6.5,
+    credit5: 7.5,
+    credit6: 8.5,
+    credit7: 9.5,
+    credit8: 10.5,
+    credit9: 11.5,
+    credit10: 12.0,
+    credit11: 13.0,
+    credit12: 14.0
+  }
+};
+
+const DEFAULT_COMPANY_DATA = {
+  name: 'GRANIX Rochas & Design',
+  cnpj: '00.000.000/0001-99',
+  address: 'Av. das Américas, 2000 - Barra da Tijuca, Rio de Janeiro',
+  contact: '(21) 98888-7777',
+  logo: null as string | null,
+  policy: `01. PRAZO DE ENTREGA: Inicia-se após medição final e pagamento da entrada.\n02. MATERIAIS NATURAIS: Mármores e granitos possuem variações de tons e veios.\n03. INFRAESTRUTURA: A obra deve estar com alvenarias prontas para medição técnica.\n04. INSTALAÇÃO: Não inclui serviços hidráulicos ou elétricos.\n05. PAGAMENTOS: Parcelas vencidas após 3 dias sofrem juros de 1% ao mês.`
+};
 
 const FinanceSettings: React.FC = () => {
   const [activeTab, setActiveTab] = useState('geral');
-  
-  const [financeConfig, setFinanceConfig] = useState(() => {
-    const saved = localStorage.getItem('granix_finance_config');
-    return saved ? JSON.parse(saved) : {
-      fixedMonthlyCost: 15000,
-      monthlySalesTarget: 80000,
-      targetProfitMargin: 20,
-      taxRate: 4.5,
-      cardFees: {
-        pix: 0,
-        debito: 1.5,
-        credit1: 3.0,
-        credit2: 4.5,
-        credit3: 5.5,
-        credit4: 6.5,
-        credit5: 7.5,
-        credit6: 8.5,
-        credit7: 9.5,
-        credit8: 10.5,
-        credit9: 11.5,
-        credit10: 12.0,
-        credit11: 13.0,
-        credit12: 14.0
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const [financeConfig, setFinanceConfig] = useState(DEFAULT_FINANCE_CONFIG);
+  const [companyData, setCompanyData] = useState(DEFAULT_COMPANY_DATA);
+
+  useEffect(() => {
+    const loadData = async () => {
+      setIsLoading(true);
+      try {
+        const [fConfig, cData] = await Promise.all([
+          DataService.getDoc(STORAGE_KEYS.FINANCE, 'default', DEFAULT_FINANCE_CONFIG),
+          DataService.getDoc(STORAGE_KEYS.COMPANY, 'default', DEFAULT_COMPANY_DATA)
+        ]);
+        setFinanceConfig({
+          ...DEFAULT_FINANCE_CONFIG,
+          ...fConfig,
+          cardFees: { ...DEFAULT_FINANCE_CONFIG.cardFees, ...(fConfig?.cardFees || {}) }
+        });
+        setCompanyData({ ...DEFAULT_COMPANY_DATA, ...cData });
+      } finally {
+        setIsLoading(false);
       }
     };
-  });
-
-  const [companyData, setCompanyData] = useState(() => {
-    const saved = localStorage.getItem('granix_company');
-    return saved ? JSON.parse(saved) : {
-      name: 'GRANIX Rochas & Design',
-      cnpj: '00.000.000/0001-99',
-      address: 'Av. das Américas, 2000 - Barra da Tijuca, Rio de Janeiro',
-      contact: '(21) 98888-7777',
-      logo: null,
-      policy: `01. PRAZO DE ENTREGA: Inicia-se após medição final e pagamento da entrada.\n02. MATERIAIS NATURAIS: Mármores e granitos possuem variações de tons e veios.\n03. INFRAESTRUTURA: A obra deve estar com alvenarias prontas para medição técnica.\n04. INSTALAÇÃO: Não inclui serviços hidráulicos ou elétricos.\n05. PAGAMENTOS: Parcelas vencidas após 3 dias sofrem juros de 1% ao mês.`
-    };
-  });
+    loadData();
+  }, []);
 
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -53,10 +74,17 @@ const FinanceSettings: React.FC = () => {
     }
   };
 
-  const handleSave = () => {
-    localStorage.setItem('granix_finance_config', JSON.stringify(financeConfig));
-    localStorage.setItem('granix_company', JSON.stringify(companyData));
-    alert('Parâmetros administrativos salvos com sucesso!');
+  const handleSave = async () => {
+    setIsSaving(true);
+    try {
+      await Promise.all([
+        DataService.saveConfig(STORAGE_KEYS.FINANCE, 'default', financeConfig),
+        DataService.saveConfig(STORAGE_KEYS.COMPANY, 'default', companyData)
+      ]);
+      alert('Parâmetros administrativos salvos com sucesso!');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -115,7 +143,7 @@ const FinanceSettings: React.FC = () => {
                 {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(num => (
                   <div key={num} className="space-y-2">
                     <label className="text-[10px] font-black text-slate-500 uppercase block ml-1">Crédito {num}x</label>
-                    <input type="number" step="0.01" className="w-full bg-slate-50 border-2 border-slate-400 shadow-inner rounded-xl px-4 py-3 font-bold text-center outline-none focus:border-emerald-600" value={financeConfig.cardFees[`credit${num}`]} onChange={e => setFinanceConfig({...financeConfig, cardFees: {...financeConfig.cardFees, [`credit${num}`]: parseFloat(e.target.value)}})} />
+                    <input type="number" step="0.01" className="w-full bg-slate-50 border-2 border-slate-400 shadow-inner rounded-xl px-4 py-3 font-bold text-center outline-none focus:border-emerald-600" value={(financeConfig.cardFees as any)[`credit${num}`]} onChange={e => setFinanceConfig({...financeConfig, cardFees: {...financeConfig.cardFees, [`credit${num}`]: parseFloat(e.target.value)}})} />
                   </div>
                 ))}
               </div>
@@ -174,9 +202,9 @@ const FinanceSettings: React.FC = () => {
       </div>
 
       <div className="flex justify-end pt-4">
-        <button onClick={handleSave} className="bg-emerald-600 hover:bg-emerald-500 text-white px-16 py-5 rounded-[2rem] font-black text-xs uppercase tracking-widest shadow-2xl transition-all active:scale-95 flex items-center">
+        <button onClick={handleSave} disabled={isSaving || isLoading} className="bg-emerald-600 hover:bg-emerald-500 text-white px-16 py-5 rounded-[2rem] font-black text-xs uppercase tracking-widest shadow-2xl transition-all active:scale-95 flex items-center disabled:opacity-50">
           <svg className="w-4 h-4 mr-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>
-          Gravar Alterações Administrativas
+          {isSaving ? 'Salvando...' : 'Gravar Alterações Administrativas'}
         </button>
       </div>
     </div>
