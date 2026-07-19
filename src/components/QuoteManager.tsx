@@ -528,11 +528,12 @@ const QuoteManager: React.FC<QuoteManagerProps> = ({ user, companyData, initialE
       // Hide CLOSED, ARCHIVED, and REJECTED from the list view
       if (q.status === QuoteStatus.CLOSED || q.status === QuoteStatus.ARCHIVED || q.status === QuoteStatus.REJECTED) return false;
       
-      // Hide quotes older than 30 days
+      // Hide quotes older than 30 days (usa a data de reativação, se houver, para não
+      // esconder de novo um orçamento reaberto na Recuperação de Vendas)
       const quoteDate = new Date(q.createdAt);
       const now = new Date();
-      const diffTime = Math.abs(now.getTime() - quoteDate.getTime());
-      const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+      const ageReferenceDate = new Date(q.reactivatedAt || q.createdAt);
+      const diffDays = Math.floor(Math.abs(now.getTime() - ageReferenceDate.getTime()) / (1000 * 60 * 60 * 24));
       if (diffDays >= 30) return false;
       
       // Filtro por Nr Código (ID)
@@ -772,10 +773,9 @@ const QuoteManager: React.FC<QuoteManagerProps> = ({ user, companyData, initialE
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
                   {filteredQuotes.map(q => {
-                    const quoteDate = new Date(q.createdAt);
                     const now = new Date();
-                    const diffTime = Math.abs(now.getTime() - quoteDate.getTime());
-                    const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+                    const ageReferenceDate = new Date(q.reactivatedAt || q.createdAt);
+                    const diffDays = Math.floor(Math.abs(now.getTime() - ageReferenceDate.getTime()) / (1000 * 60 * 60 * 24));
                     const isExpiring = diffDays >= 25 && diffDays <= 30;
 
                     return (

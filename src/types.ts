@@ -248,6 +248,7 @@ export interface Quote {
   sellerId: string;
   status: QuoteStatus;
   createdAt: string;
+  reactivatedAt?: string; // data em que o orçamento foi reaberto na Recuperação de Vendas (reinicia o prazo de 30 dias sem sobrescrever createdAt)
   environments: Environment[];
   totalValue: number;
   assemblyPrice?: number;

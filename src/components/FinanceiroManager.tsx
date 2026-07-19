@@ -34,7 +34,14 @@ const FinanceiroManager: React.FC<FinanceiroManagerProps> = ({ user, initialTab 
     );
   }, [bankAccounts, payables, receivables]);
 
+  // ConciliacaoBancaria sinaliza exclusão passando status: 'deleted' (o item já foi
+  // removido do Firestore por lá) — precisa remover da lista local, não fazer upsert,
+  // senão o item excluído reaparece "fantasma" até a próxima recarga da página.
   const handleUpdatePayable = (item: PayableAccount) => {
+    if ((item.status as any) === 'deleted') {
+      setPayables(prev => prev.filter(p => p.id !== item.id));
+      return;
+    }
     setPayables(prev => {
       const exists = prev.find(p => p.id === item.id);
       if (exists) {
@@ -45,6 +52,10 @@ const FinanceiroManager: React.FC<FinanceiroManagerProps> = ({ user, initialTab 
   };
 
   const handleUpdateReceivable = (item: ReceivableAccount) => {
+    if ((item.status as any) === 'deleted') {
+      setReceivables(prev => prev.filter(r => r.id !== item.id));
+      return;
+    }
     setReceivables(prev => {
       const exists = prev.find(r => r.id === item.id);
       if (exists) {
