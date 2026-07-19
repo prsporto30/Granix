@@ -60,27 +60,30 @@ const LogisticaEntregas: React.FC = () => {
     setIsProcessing(true);
 
     try {
-      // 1. Atualizar Tarefa de Produção
+      // Tarefa de Produção
       const taskToUpdate = { ...confirmModal };
       taskToUpdate.status = ProductionStatus.DELIVERED;
       taskToUpdate.dataFinalizacao = new Date().toISOString();
 
-      // 2. Atualizar Orçamento Vinculado
+      // Orçamento Vinculado
       const quoteToUpdate = quotes.find(q => q.id === taskToUpdate.quoteId);
 
-      await DataService.syncItem(STORAGE_KEYS.PRODUCTION, taskToUpdate);
-
+      // Grava tarefa e orçamento atomicamente: se uma falhar, nenhuma é aplicada —
+      // evita ficar com a tarefa marcada como entregue e o orçamento não arquivado.
+      const batchItems: { key: string; item: any }[] = [
+        { key: STORAGE_KEYS.PRODUCTION, item: taskToUpdate }
+      ];
       if (quoteToUpdate) {
-        const updatedQuote = { ...quoteToUpdate, status: QuoteStatus.ARCHIVED };
-        await DataService.syncItem(STORAGE_KEYS.QUOTES, updatedQuote);
+        batchItems.push({ key: STORAGE_KEYS.QUOTES, item: { ...quoteToUpdate, status: QuoteStatus.ARCHIVED } });
       }
+      await DataService.batchSync(batchItems);
 
-      // 3. Atualizar estado local
+      // Atualizar estado local
       setTasks(tasks.filter(t => t.id !== taskToUpdate.id));
       setConfirmModal(null);
     } catch (error) {
       console.error("Erro ao confirmar entrega:", error);
-      alert("Erro ao confirmar entrega. Verifique sua conexão.");
+      alert("Erro ao confirmar entrega: nada foi salvo (tarefa e orçamento continuam como antes). Verifique sua conexão e tente novamente.");
     } finally {
       setIsProcessing(false);
     }

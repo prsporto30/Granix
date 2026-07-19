@@ -21,8 +21,10 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; border: stri
   [ProductionStatus.CUTTING]: { label: 'Em Corte', color: 'bg-blue-50', border: 'border-blue-200', text: 'text-blue-700', next: ProductionStatus.PRODUCTION, nextLabel: 'Em Acabamento', prev: ProductionStatus.CLOSED_SALE, prevLabel: 'Venda Fechada' },
   [ProductionStatus.PRODUCTION]: { label: 'Em Acabamento', color: 'bg-amber-50', border: 'border-amber-200', text: 'text-amber-700', next: ProductionStatus.FINISHED, nextLabel: 'Pronto', prev: ProductionStatus.CUTTING, prevLabel: 'Em Corte' },
   [ProductionStatus.FINISHED]: { label: 'Pronto p/ Entrega', color: 'bg-emerald-50', border: 'border-emerald-200', text: 'text-emerald-700', next: ProductionStatus.PENDING, nextLabel: 'Pendente', prev: ProductionStatus.PRODUCTION, prevLabel: 'Em Acabamento' },
-  [ProductionStatus.PENDING]: { label: 'Pendente', color: 'bg-red-50', border: 'border-red-300', text: 'text-red-700', next: ProductionStatus.DELIVERED, nextLabel: 'Entregar', prev: ProductionStatus.FINISHED, prevLabel: 'Pronto p/ Entrega' },
-  [ProductionStatus.DELIVERED]: { label: 'Entregue', color: 'bg-green-100', border: 'border-green-300', text: 'text-green-800', next: null, nextLabel: '', prev: ProductionStatus.PENDING, prevLabel: 'Pendente' },
+  [ProductionStatus.PENDING]: { label: 'Pendente', color: 'bg-red-50', border: 'border-red-300', text: 'text-red-700', next: ProductionStatus.DELIVERY, nextLabel: 'Emitir Romaneio', prev: ProductionStatus.FINISHED, prevLabel: 'Pronto p/ Entrega' },
+  // "Em Entrega" não avança mais por aqui — a confirmação final de entrega é feita na tela de Logística.
+  [ProductionStatus.DELIVERY]: { label: 'Em Entrega', color: 'bg-indigo-50', border: 'border-indigo-200', text: 'text-indigo-700', next: null, nextLabel: '', prev: ProductionStatus.PENDING, prevLabel: 'Pendente' },
+  [ProductionStatus.DELIVERED]: { label: 'Entregue', color: 'bg-green-100', border: 'border-green-300', text: 'text-green-800', next: null, nextLabel: '', prev: ProductionStatus.DELIVERY, prevLabel: 'Em Entrega' },
 };
 
 interface CentroProducaoProps { 
@@ -900,6 +902,25 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
     );
   };
 
+  const handlePrintRomaneio = async () => {
+    if (romaneioTask && !romaneioTask.romaneioEmitidoAt) {
+      const updatedTask: ProductionTask = {
+        ...romaneioTask,
+        romaneioEmitidoAt: new Date().toISOString()
+      };
+      try {
+        await DataService.syncItem(STORAGE_KEYS.PRODUCTION, updatedTask);
+        setTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
+        setRomaneioTask(updatedTask);
+      } catch (error) {
+        console.error('Erro ao registrar emissão do romaneio:', error);
+        alert('Não foi possível registrar a emissão do romaneio (ele não vai aparecer na Logística). Verifique sua conexão e tente novamente antes de imprimir.');
+        return;
+      }
+    }
+    window.print();
+  };
+
   const renderRomaneio = () => {
     if (!romaneioTask) return null;
 
@@ -928,7 +949,7 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
               ← Voltar ao Centro de Produção
             </button>
             <button
-              onClick={() => window.print()}
+              onClick={handlePrintRomaneio}
               className="px-8 py-3 rounded-xl font-black text-xs uppercase tracking-widest text-white bg-emerald-600 hover:bg-emerald-500 shadow-lg shadow-emerald-200 transition-all flex items-center gap-2"
             >
               🖨️ Imprimir Romaneio
@@ -1128,7 +1149,7 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
     const config = STATUS_CONFIG[task.status];
     if (!config || !config.next) return;
 
-    if (config.next === ProductionStatus.DELIVERED) {
+    if (config.next === ProductionStatus.DELIVERY) {
       setConfirmDelivery(task);
       return;
     }
@@ -1228,7 +1249,7 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
       await DataService.syncItem(STORAGE_KEYS.PRODUCTION, updatedTask);
       setTasks(prev => prev.map(t => t.id === task.id ? updatedTask : t));
       
-      if (newStatus === ProductionStatus.DELIVERED) {
+      if (newStatus === ProductionStatus.DELIVERY) {
         setRomaneioTask(updatedTask);
       }
       
@@ -1819,9 +1840,9 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
                 </svg>
               </div>
               <div className="space-y-2">
-                <h3 className="text-xl font-black text-slate-900 uppercase tracking-tight italic">Confirmar Entrega?</h3>
+                <h3 className="text-xl font-black text-slate-900 uppercase tracking-tight italic">Emitir Romaneio?</h3>
                 <p className="text-slate-500 text-sm font-medium">
-                  Deseja confirmar a entrega final para o cliente <span className="font-bold text-slate-900">{confirmDelivery.clientName}</span>?
+                  Isso envia o pedido de <span className="font-bold text-slate-900">{confirmDelivery.clientName}</span> para a tela de Logística. A confirmação final de entrega é feita por lá.
                 </p>
               </div>
               <div className="flex gap-3 pt-4">
@@ -1832,7 +1853,7 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
                   Cancelar
                 </button>
                 <button
-                  onClick={() => updateTaskStatus(confirmDelivery, ProductionStatus.DELIVERED)}
+                  onClick={() => updateTaskStatus(confirmDelivery, ProductionStatus.DELIVERY)}
                   className="flex-1 px-6 py-4 rounded-2xl font-black text-xs uppercase tracking-widest text-white bg-emerald-600 hover:bg-emerald-500 border-b-4 border-emerald-800 active:scale-95 transition-all"
                 >
                   Confirmar
