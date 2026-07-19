@@ -40,7 +40,7 @@ const App: React.FC = () => {
   const [currentView, setCurrentView] = useState<'quotes' | 'vendas' | 'producao' | 'gestao_operacional' | 'logistica' | 'agenda' | 'entities' | 'technical' | 'admin' | 'dashboard_comercial' | 'dashboard_producao' | 'dashboard_financeiro' | 'dre' | 'reports_center' | 'finance' | 'finance_config'>('quotes');
   const [quoteToEdit, setQuoteToEdit] = useState<string | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(true);
   const [companyData, setCompanyData] = useState<any>(null);
 
   const [dreDataLoaded, setDreDataLoaded] = useState(false);
@@ -291,21 +291,14 @@ const App: React.FC = () => {
       </button>
 
       {/* SIDEBAR */}
-      <aside className={`
-        fixed inset-y-0 left-0 z-[90] bg-slate-950 flex flex-col border-r border-slate-800 transition-all duration-300 ease-in-out lg:relative lg:translate-x-0
+      <aside
+        onMouseEnter={() => setIsSidebarCollapsed(false)}
+        onMouseLeave={() => setIsSidebarCollapsed(true)}
+        className={`
+        fixed inset-y-0 left-0 z-[90] bg-slate-950 flex flex-col border-r border-slate-800 transition-all duration-300 ease-in-out w-64 lg:translate-x-0
         ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}
-        ${isSidebarCollapsed ? 'lg:w-20' : 'lg:w-64'}
+        ${isSidebarCollapsed ? 'lg:w-20' : 'lg:w-64 lg:shadow-2xl'}
       `}>
-        {/* COLLAPSE TOGGLE - DESKTOP ONLY */}
-        <button 
-          onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-          className="hidden lg:flex absolute -right-3 top-10 z-[100] bg-slate-800 text-emerald-400 w-6 h-6 rounded-md items-center justify-center shadow-md border border-slate-700 hover:bg-slate-700 transition-all"
-        >
-          <svg className={`w-3 h-3 transition-transform duration-300 ${isSidebarCollapsed ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M15 19l-7-7 7-7" />
-          </svg>
-        </button>
-
         <div className={`transition-all duration-300 ${isSidebarCollapsed ? 'p-4' : 'p-5'} border-b border-slate-800`}>
           <div className="flex items-center space-x-3 overflow-hidden">
             <div className="w-8 h-8 bg-emerald-600 rounded-lg flex items-center justify-center shadow-lg shrink-0">
@@ -403,7 +396,7 @@ const App: React.FC = () => {
       )}
 
       {/* MAIN CONTENT */}
-      <main className="flex-1 overflow-y-auto bg-slate-50 p-4 lg:p-8">
+      <main className="flex-1 overflow-y-auto bg-slate-50 p-4 lg:p-8 lg:ml-20">
         <div className="max-w-full mx-auto">
           <div className="mb-8 flex justify-between items-center">
              <div className="hidden lg:block text-left">
