@@ -1,6 +1,6 @@
 
 import { initializeApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
+import { getAuth, onAuthStateChanged } from "firebase/auth";
 import {
   getFirestore,
   collection,
@@ -37,7 +37,14 @@ async function testConnection() {
     }
   }
 }
-testConnection();
+// Só testa a conexão depois que houver um usuário autenticado — antes disso,
+// firestore.rules bloqueia a leitura (request.auth != null) e o teste falharia
+// com permission-denied mesmo com o Firestore saudável.
+onAuthStateChanged(auth, (user) => {
+  if (user) {
+    testConnection();
+  }
+});
 
 enum OperationType {
   CREATE = 'create',
