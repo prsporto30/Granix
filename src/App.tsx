@@ -114,22 +114,26 @@ const App: React.FC = () => {
     }
   }, [currentUser, currentView]);
 
-  // Efeito para atualizar o ícone do sistema e dados da empresa dinamicamente
+  // Efeito para atualizar o ícone do sistema e dados da empresa dinamicamente.
+  // Só busca depois de autenticado (mesmo padrão do efeito de perfil acima) — antes
+  // disso firestore.rules bloqueia a leitura (request.auth != null) e a tela de
+  // login não usa companyData em nada.
   useEffect(() => {
+    if (!firebaseUser) return;
     const initializeApp = async () => {
       try {
         const data = await DataService.getDoc<any>(STORAGE_KEYS.COMPANY, 'default', null);
         if (data) {
           setCompanyData(data);
-          
+
           if (data.logo) {
             const favIcon = document.getElementById('dynamic-favicon') as HTMLLinkElement;
             const appleIcon = document.getElementById('dynamic-apple-icon') as HTMLLinkElement;
-            
+
             if (favIcon) favIcon.href = data.logo;
             if (appleIcon) appleIcon.href = data.logo;
           }
-          
+
           console.log("Dados da empresa Granix atualizados via Cloud.");
         }
       } catch (err) {
@@ -137,7 +141,7 @@ const App: React.FC = () => {
       }
     };
     initializeApp();
-  }, []);
+  }, [firebaseUser]);
 
   useEffect(() => {
     if (currentView === 'dre' && !dreDataLoaded) {
