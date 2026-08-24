@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { DataService, STORAGE_KEYS } from '../services/dataService';
-import { Quote, QuoteStatus, ProductionTask, ProductionStatus, Material } from '../types';
+import { Quote, QuoteStatus, ProductionTask, ProductionStatus, Material, isCopyQuote } from '../types';
 import { formatCurrency } from '../utils/currency';
 
 const DashboardConsolidado: React.FC = () => {
@@ -35,6 +35,7 @@ const DashboardConsolidado: React.FC = () => {
     const now = new Date();
     
     const openQuotes = quotes.filter(q => {
+      if (isCopyQuote(q)) return false;
       const quoteDate = new Date(q.createdAt);
       const diffTime = Math.abs(now.getTime() - quoteDate.getTime());
       const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));

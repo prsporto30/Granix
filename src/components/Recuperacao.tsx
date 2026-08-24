@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { DataService, STORAGE_KEYS } from '../services/dataService';
-import { Quote, QuoteStatus, Client, User } from '../types';
+import { Quote, QuoteStatus, Client, User, isCopyQuote } from '../types';
 import { maskCurrency } from '../utils/currency';
 import ProfessionalProposal from './ProfessionalProposal';
 
@@ -61,6 +61,7 @@ const Recuperacao: React.FC<RecuperacaoProps> = ({ onNavigateToQuotes }) => {
 
   const filteredQuotes = useMemo(() => {
     return quotes.filter(q => {
+      if (isCopyQuote(q)) return false;
       // Usa a data de reativação (se houver) para decidir se o orçamento já "envelheceu"
       // de novo — evita que reativar e depois abandonar o traga de volta pra cá na hora.
       const daysOld = calculateDaysOld(q.reactivatedAt || q.createdAt);

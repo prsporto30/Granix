@@ -21,7 +21,8 @@ export enum ProductionStatus {
   DELIVERY = 'Entrega',
   PENDING = 'Pendente',
   FINISHED = 'Finalizado',
-  DELIVERED = 'Entregue'
+  DELIVERED = 'Entregue',
+  ARCHIVED = 'Arquivado'
 }
 
 export interface ProductionTask {
@@ -40,6 +41,7 @@ export interface ProductionTask {
   romaneioEmitidoAt?: string | null;
   dataFinalizacao?: string | null;
   deliveryDate?: string;
+  dataArquivamento?: string | null;
 }
 
 export interface BankAccount {
@@ -270,4 +272,13 @@ export interface Quote {
     deliveryCardConfig: any;
   };
   deliveryDate?: string;
+  isCopy?: boolean; // Indica se o orçamento é uma cópia duplicada
+  originalQuoteId?: string; // ID do orçamento original que gerou a cópia
 }
+
+export const isCopyQuote = (q?: Partial<Quote> | null): boolean => {
+  if (!q) return false;
+  if (q.isCopy) return true;
+  if (q.id && (q.id.includes('-COP') || q.id.includes(' (Cópia)'))) return true;
+  return false;
+};

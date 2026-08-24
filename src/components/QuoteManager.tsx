@@ -1,6 +1,6 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { User, UserRole, QuoteStatus, Client, Quote, Material, Architect, RegistryItem, ProductionStatus, ProductionTask } from '../types';
+import { User, UserRole, QuoteStatus, Client, Quote, Material, Architect, RegistryItem, ProductionStatus, ProductionTask, isCopyQuote } from '../types';
 import { calculateFinalPrice, PricingResult, getItemPricing, getFinishPricing, getServicePricing } from '../utils/finance';
 import { formatCurrency } from '../utils/currency';
 import { DataService, STORAGE_KEYS } from '../services/dataService';
@@ -232,7 +232,7 @@ const QuoteManager: React.FC<QuoteManagerProps> = ({ user, companyData, initialE
       setQuotes((q || []).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
       setMaterials(m);
       setRegistryItems(i);
-      setSellerRegistry((u || []).filter(user => user.role === UserRole.SELLER));
+      setSellerRegistry((u || []).filter(user => user.status !== 'inactive' && (user.role === UserRole.SELLER || (!user.role && user.role !== UserRole.ADMIN && user.role !== UserRole.FINANCE))));
       setFinanceConfig(f);
     } finally {
       setIsLoading(false);
@@ -387,12 +387,16 @@ const QuoteManager: React.FC<QuoteManagerProps> = ({ user, companyData, initialE
   };
 
   const handleDuplicateQuote = (q: Quote) => {
-    const newId = 'ORC-' + Math.floor(1000 + Math.random() * 9000);
+    const baseId = q.id.replace(/-COP\d*/g, '').replace(/\s*\(Cópia\)/g, '');
+    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
+    const newId = `${baseId}-COP${randomSuffix}`;
     const duplicatedQuote: Quote = {
       ...q,
       id: newId,
       status: QuoteStatus.DRAFT,
-      createdAt: new Date().toISOString()
+      createdAt: new Date().toISOString(),
+      isCopy: true,
+      originalQuoteId: q.originalQuoteId || q.id
     };
     
     setNewQuote(duplicatedQuote);
@@ -770,7 +774,14 @@ const QuoteManager: React.FC<QuoteManagerProps> = ({ user, companyData, initialE
                     <tr key={q.id} className={`hover:bg-slate-50/80 transition-colors group ${isExpiring ? 'border-l-[4px] border-l-amber-500 bg-amber-50/30' : ''}`}>
                       <td className="px-5 py-3 text-slate-900 font-bold whitespace-nowrap">
                         <div className="flex flex-col gap-1">
-                          <span>{q.id}</span>
+                          <div className="flex items-center gap-1.5">
+                            <span>{q.id}</span>
+                            {isCopyQuote(q) && (
+                              <span className="px-1.5 py-0.5 bg-indigo-100 text-indigo-700 text-[8px] font-black uppercase tracking-wider rounded border border-indigo-200" title={`Cópia do orçamento original ${q.originalQuoteId || ''}`}>
+                                CÓPIA
+                              </span>
+                            )}
+                          </div>
                           <span className="text-[8px] text-slate-400 uppercase font-bold">{new Date(q.createdAt).toLocaleDateString()}</span>
                           {isExpiring && (
                             <span className="px-1.5 py-0.5 bg-amber-100 text-amber-700 text-[8px] font-black uppercase tracking-widest rounded shadow-sm w-fit border border-amber-200">
@@ -841,13 +852,18 @@ const QuoteManager: React.FC<QuoteManagerProps> = ({ user, companyData, initialE
                         </button>
                         <button 
                           onClick={(e) => { e.stopPropagation(); setReceiptQuote(q); }} 
-                          className="p-1.5 bg-sky-55 text-sky-700 rounded border border-sky-200 hover:bg-sky-100 transition-colors shadow-sm inline-flex items-center justify-center font-bold text-xs"
+                          className="p-1.5 bg-sky-50 text-sky-700 rounded border border-sky-200 hover:bg-sky-100 transition-colors shadow-sm inline-flex items-center justify-center font-bold text-xs"
                           title="Emitir Recibo de Pagamento"
                         >
                           📄
                         </button>
-                        <button onClick={(e) => { e.stopPropagation(); setSelectedQuoteForProposal(q); setShowProposal(true); }} className="p-1.5 bg-slate-800 text-white rounded hover:bg-slate-700 transition-colors shadow-sm inline-flex items-center justify-center">
+                        <button
+                          onClick={(e) => { e.stopPropagation(); setSelectedQuoteForProposal(q); setShowProposal(true); }}
+                          className="p-1.5 bg-emerald-700 text-white rounded hover:bg-emerald-800 transition-colors shadow-sm inline-flex items-center justify-center font-bold text-xs gap-1 px-2"
+                          title="Gerar Proposta A/B (MARMORIZE)"
+                        >
                           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 00-2 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                          <span>Proposta A/B</span>
                         </button>
                         <button 
                           onClick={(e) => { e.stopPropagation(); handleDeleteQuote(q); }} 
