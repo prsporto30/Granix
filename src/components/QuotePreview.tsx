@@ -25,7 +25,38 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({
   const [materials, setMaterials] = useState<Material[]>([]);
   const [registryItems, setRegistryItems] = useState<RegistryItem[]>([]);
   const [isCalculationMemoryExpanded, setIsCalculationMemoryExpanded] = useState(false);
+  const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
   const [localEntryValue, setLocalEntryValue] = useState<number | null>(null);
+
+  const allItemIdsWithPieces = useMemo(() => {
+    const ids: string[] = [];
+    (quote.environments || []).forEach(env => {
+      (env.items || []).forEach(it => {
+        if (it.pieces && it.pieces.length > 0) ids.push(it.id);
+      });
+    });
+    return ids;
+  }, [quote.environments]);
+
+  const areAllPiecesExpanded =
+    allItemIdsWithPieces.length > 0 &&
+    allItemIdsWithPieces.every(id => !!expandedItems[id]);
+
+  const handleToggleAllPieces = () => {
+    if (areAllPiecesExpanded) {
+      setExpandedItems({});
+    } else {
+      const next: Record<string, boolean> = {};
+      allItemIdsWithPieces.forEach(id => {
+        next[id] = true;
+      });
+      setExpandedItems(next);
+    }
+  };
+
+  const toggleItemPieces = (itemId: string) => {
+    setExpandedItems(prev => ({ ...prev, [itemId]: !prev[itemId] }));
+  };
 
   useEffect(() => {
     const loadParams = async () => {
@@ -136,10 +167,16 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({
         setLocalEntryValue(val);
       }
       let percent = (val / grandTotal) * 100;
-      if (percent > 100) percent = 100;
-      if (percent < 0) percent = 0;
-      if (Math.abs(percent - quote.salesParams.entryPercent) > 0.000001) {
-        onUpdateQuote({...quote, salesParams: {...quote.salesParams, entryPercent: percent, deliveryPercent: 100 - percent}});
+      if (percent >= 99.9 || val >= grandTotal - 0.01) {
+        percent = 100;
+      } else if (percent <= 0.1 || val <= 0.01) {
+        percent = 0;
+      } else {
+        percent = Math.round(percent * 10) / 10;
+      }
+      const delivery = percent === 100 ? 0 : (percent === 0 ? 100 : Math.round((100 - percent) * 10) / 10);
+      if (Math.abs(percent - quote.salesParams.entryPercent) > 0.05 || Math.abs(delivery - quote.salesParams.deliveryPercent) > 0.05) {
+        onUpdateQuote({...quote, salesParams: {...quote.salesParams, entryPercent: percent, deliveryPercent: delivery}});
       }
     }
   }, [grandTotal, localEntryValue, quote, onUpdateQuote]);
@@ -261,7 +298,26 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({
     <div className="space-y-6 animate-in fade-in duration-500 pb-20 text-left">
       {/* 01. PREVIEW DO ORÇAMENTO (ENGENHARIA DE PREÇOS) */}
       <div className="space-y-3">
-         <h5 className="text-sm font-semibold text-slate-800 uppercase tracking-wider border-l-4 border-emerald-600 pl-3 ml-1">01. Preview do Orçamento (Engenharia de Preços)</h5>
+         <div className="flex flex-wrap items-center justify-between gap-2">
+            <h5 className="text-sm font-semibold text-slate-800 uppercase tracking-wider border-l-4 border-emerald-600 pl-3 ml-1">01. Preview do Orçamento (Engenharia de Preços)</h5>
+            {allItemIdsWithPieces.length > 0 && (
+              <button
+                type="button"
+                onClick={handleToggleAllPieces}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors"
+              >
+                <svg
+                  className={`w-3.5 h-3.5 text-slate-500 transition-transform ${areAllPiecesExpanded ? 'rotate-180' : ''}`}
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                </svg>
+                {areAllPiecesExpanded ? 'Recolher Construção das Peças' : 'Expandir Construção das Peças'}
+              </button>
+            )}
+         </div>
          <div className="space-y-3">
             {quote.environments?.map((env, eIdx) => {
                const itemsByMaterial = (env.items || []).reduce((acc, item) => {
@@ -310,17 +366,122 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({
                                        {items.map((item) => {
                                           const iIdx = (env.items || []).findIndex(orig => orig.id === item.id);
                                           const currentUnit = getItemPricing(item, pricing.markupDivisor, materials).practicedUnitPrice;
+                                          const pieces = item.pieces || [];
+                                          const hasPieces = pieces.length > 0;
+                                          const isExpanded = !!expandedItems[item.id];
+                                          const partCount = pieces.reduce(
+                                            (acc, p) => acc + (p.compositionItems && p.compositionItems.length > 0 ? p.compositionItems.length : 1),
+                                            0
+                                          );
                                           return (
-                                             <tr key={item.id} className="hover:bg-slate-50 transition-colors">
-                                                <td className="py-2 px-4 pl-8 font-medium text-slate-800 text-xs">{item.description || 'Sem descrição'}</td>
-                                                <td className="py-2 px-4 text-center font-medium text-slate-600 text-xs">{item.area.toFixed(3)} m²</td>
-                                                <td className="py-2 px-4 text-center">
-                                                   <input className="bg-white border border-slate-300 rounded px-2 py-1 font-medium text-center w-28 text-xs focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none transition-all" 
-                                                     value={maskCurrency(currentUnit)} 
-                                                     onChange={e => handleUnitPriceChange(eIdx, 'items', iIdx, parseCurrencyInput(e.target.value))} />
-                                                </td>
-                                                <td className="py-2 px-4 text-right font-semibold text-slate-900 text-xs">{formatCurrency(item.area * currentUnit)}</td>
-                                             </tr>
+                                             <React.Fragment key={item.id}>
+                                                <tr className="hover:bg-slate-50 transition-colors">
+                                                   <td className="py-2 px-4 pl-8 font-medium text-slate-800 text-xs">
+                                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                                         <span>{item.description || 'Sem descrição'}</span>
+                                                         {hasPieces && (
+                                                            <button
+                                                               type="button"
+                                                               onClick={() => toggleItemPieces(item.id)}
+                                                               className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-900 transition-colors"
+                                                               title="Ver memória de cálculo e composição desta peça"
+                                                            >
+                                                               <svg
+                                                                  className={`w-3 h-3 transition-transform ${isExpanded ? 'rotate-90 text-slate-800' : ''}`}
+                                                                  fill="none"
+                                                                  viewBox="0 0 24 24"
+                                                                  stroke="currentColor"
+                                                               >
+                                                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                                                               </svg>
+                                                               <span>
+                                                                  {isExpanded ? 'Ocultar construção' : `Ver construção (${partCount} ${partCount === 1 ? 'parte' : 'partes'})`}
+                                                               </span>
+                                                            </button>
+                                                         )}
+                                                      </div>
+                                                   </td>
+                                                   <td className="py-2 px-4 text-center font-mono tabular-nums font-medium text-slate-600 text-xs">{item.area.toFixed(3)} m²</td>
+                                                   <td className="py-2 px-4 text-center">
+                                                      <input className="bg-white border border-slate-300 rounded px-2 py-1 font-medium text-center w-28 text-xs focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none transition-all" 
+                                                        value={maskCurrency(currentUnit)} 
+                                                        onChange={e => handleUnitPriceChange(eIdx, 'items', iIdx, parseCurrencyInput(e.target.value))} />
+                                                   </td>
+                                                   <td className="py-2 px-4 text-right font-mono tabular-nums font-semibold text-slate-900 text-xs">{formatCurrency(item.area * currentUnit)}</td>
+                                                </tr>
+                                                {hasPieces && isExpanded && (
+                                                   <tr className="bg-slate-50/75">
+                                                      <td colSpan={4} className="px-6 py-3 pl-10 border-t border-slate-100">
+                                                         <div className="bg-white rounded border border-slate-200 overflow-hidden">
+                                                            <div className="px-3 py-1.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                                                               <span className="font-semibold text-slate-700">Memória de Construção da Peça</span>
+                                                               <span className="font-mono tabular-nums text-slate-600">
+                                                                  Líquido: <strong className="text-slate-900">{item.area.toFixed(3)} m²</strong> · c/ 10% perda: <strong className="text-slate-900">{(item.area * 1.1).toFixed(3)} m²</strong>
+                                                               </span>
+                                                            </div>
+                                                            <table className="w-full text-left border-collapse">
+                                                               <thead>
+                                                                  <tr className="border-b border-slate-100 text-[10px] font-semibold uppercase tracking-wider text-slate-500 bg-white">
+                                                                     <th className="py-1.5 px-3">Parte / Componente</th>
+                                                                     <th className="py-1.5 px-3 text-right">Comprimento</th>
+                                                                     <th className="py-1.5 px-3 text-right">Largura</th>
+                                                                     <th className="py-1.5 px-3 text-center">Qtd</th>
+                                                                     <th className="py-1.5 px-3 text-right">Subtotal</th>
+                                                                  </tr>
+                                                               </thead>
+                                                               <tbody className="divide-y divide-slate-100 text-xs">
+                                                                  {pieces.flatMap((piece, pIdx) => {
+                                                                     const piecePrefix = pieces.length > 1 ? `Peça #${pIdx + 1}` : '';
+                                                                     const comps = piece.compositionItems || [];
+                                                                     if (comps.length > 0) {
+                                                                        return comps.map((comp, cIdx) => (
+                                                                           <tr key={`${piece.id}-${comp.id || cIdx}`} className="hover:bg-slate-50/60">
+                                                                              <td className="py-1.5 px-3 text-slate-700 font-medium">
+                                                                                 {piecePrefix && <span className="text-slate-400 mr-1.5">{piecePrefix} ·</span>}
+                                                                                 {comp.description || 'Parte'}
+                                                                              </td>
+                                                                              <td className="py-1.5 px-3 text-right font-mono tabular-nums text-slate-700">
+                                                                                 {Number(comp.length || 0).toFixed(2)} m
+                                                                              </td>
+                                                                              <td className="py-1.5 px-3 text-right font-mono tabular-nums text-slate-700">
+                                                                                 {Number(comp.width || 0).toFixed(2)} m
+                                                                              </td>
+                                                                              <td className="py-1.5 px-3 text-center font-mono tabular-nums text-slate-600">
+                                                                                 {comp.quantity || 1}x
+                                                                              </td>
+                                                                              <td className="py-1.5 px-3 text-right font-mono tabular-nums font-semibold text-slate-900">
+                                                                                 {Number(comp.area || 0).toFixed(3)} m²
+                                                                              </td>
+                                                                           </tr>
+                                                                        ));
+                                                                     }
+                                                                     return (
+                                                                        <tr key={piece.id} className="hover:bg-slate-50/60">
+                                                                           <td className="py-1.5 px-3 text-slate-700 font-medium">
+                                                                              {piecePrefix || 'Peça simples'}
+                                                                           </td>
+                                                                           <td className="py-1.5 px-3 text-right font-mono tabular-nums text-slate-700">
+                                                                              {Number(piece.length || 0).toFixed(2)} m
+                                                                           </td>
+                                                                           <td className="py-1.5 px-3 text-right font-mono tabular-nums text-slate-700">
+                                                                              {Number(piece.width || 0).toFixed(2)} m
+                                                                           </td>
+                                                                           <td className="py-1.5 px-3 text-center font-mono tabular-nums text-slate-600">
+                                                                              1x
+                                                                           </td>
+                                                                           <td className="py-1.5 px-3 text-right font-mono tabular-nums font-semibold text-slate-900">
+                                                                              {Number(piece.area || 0).toFixed(3)} m²
+                                                                           </td>
+                                                                        </tr>
+                                                                     );
+                                                                  })}
+                                                               </tbody>
+                                                            </table>
+                                                         </div>
+                                                      </td>
+                                                   </tr>
+                                                )}
+                                             </React.Fragment>
                                           );
                                        })}
                                     </React.Fragment>
@@ -463,9 +624,58 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({
              <h5 className="text-xs font-semibold text-slate-700 uppercase tracking-wider border-l-2 border-slate-400 pl-2">Forma de Pagamento</h5>
              <div className="space-y-4 bg-slate-50 p-4 rounded border border-slate-200">
                 <div className="space-y-2">
-                   <div className="flex justify-between items-end px-1">
-                      <label className="text-xs font-semibold text-slate-700 uppercase tracking-wider">01. Valor da Entrada (R$)</label>
-                      <span className="text-xs font-bold text-emerald-600">{quote.salesParams.entryPercent.toFixed(1)}%</span>
+                   <div className="flex justify-between items-center px-1">
+                      <label className="text-xs font-semibold text-slate-700 uppercase tracking-wider">01. Entrada (R$)</label>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLocalEntryValue(grandTotal);
+                            onUpdateQuote({
+                              ...quote,
+                              salesParams: {
+                                ...quote.salesParams,
+                                entryPercent: 100,
+                                deliveryPercent: 0
+                              }
+                            });
+                          }}
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase transition-all ${
+                            quote.salesParams.entryPercent >= 99.9
+                              ? 'bg-emerald-600 text-white shadow-xs'
+                              : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
+                          }`}
+                          title="Definir 100% na entrada"
+                        >
+                          100% À Vista
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const half = Math.round((grandTotal / 2) * 100) / 100;
+                            setLocalEntryValue(half);
+                            onUpdateQuote({
+                              ...quote,
+                              salesParams: {
+                                ...quote.salesParams,
+                                entryPercent: 50,
+                                deliveryPercent: 50
+                              }
+                            });
+                          }}
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase transition-all ${
+                            Math.abs(quote.salesParams.entryPercent - 50) < 0.2
+                              ? 'bg-emerald-600 text-white shadow-xs'
+                              : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
+                          }`}
+                          title="Definir 50% entrada e 50% saldo"
+                        >
+                          50/50
+                        </button>
+                        <span className="text-xs font-bold text-emerald-600">
+                          {quote.salesParams.entryPercent >= 99.9 ? '100%' : `${quote.salesParams.entryPercent.toFixed(1)}%`}
+                        </span>
+                      </div>
                    </div>
                    <input 
                      className="w-full bg-white border border-slate-300 rounded px-3 py-2 font-semibold text-slate-800 text-sm outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all" 
@@ -476,9 +686,15 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({
                        setLocalEntryValue(val);
                        if (grandTotal > 0) {
                          let percent = (val / grandTotal) * 100;
-                         if (percent > 100) percent = 100;
-                         if (percent < 0) percent = 0;
-                         onUpdateQuote({...quote, salesParams: {...quote.salesParams, entryPercent: percent, deliveryPercent: 100 - percent}});
+                         if (percent >= 99.9 || val >= grandTotal - 0.01) {
+                           percent = 100;
+                         } else if (percent <= 0.1 || val <= 0.01) {
+                           percent = 0;
+                         } else {
+                           percent = Math.round(percent * 10) / 10;
+                         }
+                         const delivery = percent === 100 ? 0 : (percent === 0 ? 100 : Math.round((100 - percent) * 10) / 10);
+                         onUpdateQuote({...quote, salesParams: {...quote.salesParams, entryPercent: percent, deliveryPercent: delivery}});
                        }
                      }} 
                    />
@@ -486,6 +702,15 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({
                      value={quote.salesParams.entryCardConfig?.id} onChange={e => onUpdateQuote({...quote, salesParams: {...quote.salesParams, entryCardConfig: cardFeesTable.find(c => c.id === e.target.value)}})}>
                      {cardFeesTable.map(c => <option key={c.id} value={c.id}>{c.label} ({c.fee}%)</option>)}
                    </select>
+
+                   {quote.salesParams.entryCardConfig?.installments && quote.salesParams.entryCardConfig.installments > 1 && (
+                     <div className="bg-emerald-50/80 border border-emerald-200 rounded p-2 text-[10px] text-emerald-950 font-medium flex justify-between items-center">
+                       <span>💳 Parcelamento em {quote.salesParams.entryCardConfig.installments}x no Cartão:</span>
+                       <strong className="text-emerald-900 font-bold">
+                         {quote.salesParams.entryCardConfig.installments}x de {formatCurrency((grandTotal * (quote.salesParams.entryPercent / 100)) / quote.salesParams.entryCardConfig.installments)}
+                       </strong>
+                     </div>
+                   )}
                 </div>
 
                 {quote.salesParams.deliveryPercent > 0.01 && (
@@ -501,6 +726,14 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({
                        value={quote.salesParams.deliveryCardConfig?.id} onChange={e => onUpdateQuote({...quote, salesParams: {...quote.salesParams, deliveryCardConfig: cardFeesTable.find(c => c.id === e.target.value)}})}>
                        {cardFeesTable.map(c => <option key={c.id} value={c.id}>{c.label} ({c.fee}%)</option>)}
                      </select>
+                     {quote.salesParams.deliveryCardConfig?.installments && quote.salesParams.deliveryCardConfig.installments > 1 && (
+                       <div className="bg-emerald-50/80 border border-emerald-200 rounded p-2 text-[10px] text-emerald-950 font-medium flex justify-between items-center">
+                         <span>💳 Parcelamento do Saldo ({quote.salesParams.deliveryCardConfig.installments}x):</span>
+                         <strong className="text-emerald-900 font-bold">
+                           {quote.salesParams.deliveryCardConfig.installments}x de {formatCurrency((grandTotal * (quote.salesParams.deliveryPercent / 100)) / quote.salesParams.deliveryCardConfig.installments)}
+                         </strong>
+                       </div>
+                     )}
                   </div>
                 )}
              </div>

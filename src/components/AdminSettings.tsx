@@ -128,7 +128,7 @@ const AdminSettings: React.FC<AdminSettingsProps> = () => {
         DataService.getDoc(STORAGE_KEYS.FINANCE, 'default', financeConfig),
         DataService.getDoc(STORAGE_KEYS.COMPANY, 'default', companyData)
       ]);
-      setSellers(allUsers.filter(u => u.role === UserRole.SELLER));
+      setSellers(allUsers.filter(u => u.role === UserRole.SELLER || !u.role));
       setFinanceUsers(allUsers.filter(u => u.role === UserRole.FINANCE));
       setAdmins(allUsers.filter(u => u.role === UserRole.ADMIN));
       
@@ -340,127 +340,265 @@ const AdminSettings: React.FC<AdminSettingsProps> = () => {
       </div>
 
       {activeTab === 'equipe' && (
-        <div className="space-y-8 animate-in slide-in-from-right-4 duration-500">
-          <div className="flex justify-end">
+        <div className="space-y-10 animate-in slide-in-from-right-4 duration-500">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-100 p-6 rounded-2xl border border-slate-200">
+            <div>
+              <h4 className="text-base font-black text-slate-900 uppercase tracking-tight italic">
+                Gestão da Equipe & Permissões
+              </h4>
+              <p className="text-xs text-slate-500 font-medium">
+                Cadastre e gerencie vendedores, administradores e equipe financeira com seus respectivos papéis.
+              </p>
+            </div>
             <button 
               onClick={() => { setSaveError(null); setNewUserPassword(''); setShowNewSellerModal(true); }}
-              className="bg-emerald-600 text-white px-6 py-3 rounded-lg font-black text-[10px] uppercase tracking-widest shadow-md hover:bg-emerald-500 transition-all border-b-2 border-emerald-800 active:scale-95"
+              className="bg-emerald-600 text-white px-6 py-3 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-md hover:bg-emerald-500 transition-all border-b-2 border-emerald-800 active:scale-95 whitespace-nowrap"
             >
               + Novo Usuário
             </button>
           </div>
-          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+
+          {/* SEÇÃO 1: CONSULTORES COMERCIAIS / VENDEDORES */}
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm space-y-0">
+            <div className="bg-slate-900 px-6 py-4 flex items-center justify-between border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <span className="text-xl">💼</span>
+                <div>
+                  <h4 className="text-xs font-black uppercase text-white tracking-wider">
+                    Consultores Comerciais (Vendedores)
+                  </h4>
+                  <p className="text-[10px] text-slate-400">
+                    Aparecem no Dashboard Comercial e nas propostas comerciais ({sellers.length} cadastrado(s))
+                  </p>
+                </div>
+              </div>
+              <span className="bg-emerald-500/20 text-emerald-300 text-[10px] font-black uppercase px-2.5 py-1 rounded-full border border-emerald-500/30">
+                Comercial
+              </span>
+            </div>
+
             <table className="w-full text-left">
               <thead className="bg-slate-50 text-[10px] font-black uppercase tracking-widest text-slate-400 border-b border-slate-200">
                 <tr>
-                  <th className="px-6 py-3">Consultor Comercial</th>
+                  <th className="px-6 py-3">Nome / Usuário</th>
+                  <th className="px-6 py-3">E-mail</th>
                   <th className="px-6 py-3">Comissão (%)</th>
                   <th className="px-6 py-3 text-center">Status</th>
                   <th className="px-6 py-3 text-right">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-bold text-slate-700">
-                {sellers.map(sel => (
-                  <tr key={sel.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-6 py-3 italic uppercase text-slate-950">
-                      <div className="flex items-center gap-2">
-                        {sel.name}
-                        <span className="px-2 py-0.5 rounded bg-blue-100 text-blue-700 text-[8px] font-black uppercase">Vendedor</span>
-                      </div>
-                    </td>
-                    <td className="px-6 py-3 text-emerald-600 font-black">{sel.commissionRate}%</td>
-                    <td className="px-6 py-3 text-center">
-                       <span className="px-3 py-1 rounded-full text-[9px] font-black uppercase bg-emerald-100 text-emerald-700">{sel.status}</span>
-                    </td>
-                    <td className="px-6 py-3 text-right">
-                      <button 
-                        onClick={() => {
-                          setEditingSeller(sel);
-                          setSaveError(null);
-                          setNewSeller({
-                            name: sel.name,
-                            email: sel.email,
-                            commissionRate: sel.commissionRate,
-                            status: sel.status,
-                            role: UserRole.SELLER
-                          });
-                          setShowNewSellerModal(true);
-                        }}
-                        className="p-2 bg-slate-100 rounded-lg text-slate-600 hover:bg-slate-900 hover:text-white transition-all shadow-sm active:scale-95"
-                      >
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
-                      </button>
+                {sellers.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-6 py-8 text-center text-slate-400 font-medium text-xs">
+                      Nenhum consultor comercial cadastrado. Clique em "+ Novo Usuário" para adicionar.
                     </td>
                   </tr>
-                ))}
-                {financeUsers.map(sel => (
-                  <tr key={sel.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-6 py-3 italic uppercase text-slate-950">
-                      <div className="flex items-center gap-2">
-                        {sel.name}
-                        <span className="px-2 py-0.5 rounded bg-purple-100 text-purple-700 text-[8px] font-black uppercase">Financeiro</span>
-                      </div>
-                    </td>
-                    <td className="px-6 py-3 text-slate-400 font-black">-</td>
-                    <td className="px-6 py-3 text-center">
-                       <span className="px-3 py-1 rounded-full text-[9px] font-black uppercase bg-emerald-100 text-emerald-700">{sel.status}</span>
-                    </td>
-                    <td className="px-6 py-3 text-right">
-                      <button 
-                        onClick={() => {
-                          setEditingSeller(sel);
-                          setNewSeller({
-                            name: sel.name,
-                            email: sel.email,
-                            commissionRate: sel.commissionRate,
-                            status: sel.status,
-                            role: UserRole.FINANCE
-                          });
-                          setShowNewSellerModal(true);
-                        }}
-                        className="p-2 bg-slate-100 rounded-lg text-slate-600 hover:bg-slate-900 hover:text-white transition-all shadow-sm active:scale-95"
-                      >
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {admins.map(sel => (
-                  <tr key={sel.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-6 py-3 italic uppercase text-slate-950">
-                      <div className="flex items-center gap-2">
-                        {sel.name}
-                        <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-700 text-[8px] font-black uppercase">Admin</span>
-                      </div>
-                    </td>
-                    <td className="px-6 py-3 text-slate-400 font-black">-</td>
-                    <td className="px-6 py-3 text-center">
-                       <span className="px-3 py-1 rounded-full text-[9px] font-black uppercase bg-emerald-100 text-emerald-700">{sel.status}</span>
-                    </td>
-                    <td className="px-6 py-3 text-right">
-                      <button
-                        onClick={() => {
-                          setEditingSeller(sel);
-                          setSaveError(null);
-                          setNewSeller({
-                            name: sel.name,
-                            email: sel.email,
-                            commissionRate: sel.commissionRate,
-                            status: sel.status,
-                            role: UserRole.ADMIN
-                          });
-                          setShowNewSellerModal(true);
-                        }}
-                        className="p-2 bg-slate-100 rounded-lg text-slate-600 hover:bg-slate-900 hover:text-white transition-all shadow-sm active:scale-95"
-                      >
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                ) : (
+                  sellers.map(sel => (
+                    <tr key={sel.id} className="hover:bg-slate-50 transition-colors">
+                      <td className="px-6 py-3.5 italic uppercase text-slate-950 font-black">
+                        <div className="flex items-center gap-2">
+                          {sel.name}
+                          <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[8px] font-black uppercase">
+                            Vendedor
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-6 py-3.5 text-xs text-slate-600 font-medium">{sel.email || '-'}</td>
+                      <td className="px-6 py-3.5 text-emerald-600 font-black">{sel.commissionRate || 0}%</td>
+                      <td className="px-6 py-3.5 text-center">
+                        <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase ${
+                          sel.status === 'inactive' ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'
+                        }`}>
+                          {sel.status === 'inactive' ? 'Inativo' : 'Ativo'}
+                        </span>
+                      </td>
+                      <td className="px-6 py-3.5 text-right">
+                        <button 
+                          onClick={() => {
+                            setEditingSeller(sel);
+                            setSaveError(null);
+                            setNewSeller({
+                              name: sel.name,
+                              email: sel.email,
+                              commissionRate: sel.commissionRate,
+                              status: sel.status,
+                              role: UserRole.SELLER
+                            });
+                            setShowNewSellerModal(true);
+                          }}
+                          className="p-2 bg-slate-100 rounded-lg text-slate-600 hover:bg-slate-900 hover:text-white transition-all shadow-sm active:scale-95"
+                          title="Editar Usuário"
+                        >
+                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
+
+          {/* SEÇÃO 2: ADMINISTRADORES */}
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm space-y-0">
+            <div className="bg-slate-900 px-6 py-4 flex items-center justify-between border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <span className="text-xl">👑</span>
+                <div>
+                  <h4 className="text-xs font-black uppercase text-white tracking-wider">
+                    Administradores (Gestão Master)
+                  </h4>
+                  <p className="text-[10px] text-slate-400">
+                    Acesso total aos parâmetros, relatórios e configurações do sistema ({admins.length} cadastrado(s))
+                  </p>
+                </div>
+              </div>
+              <span className="bg-amber-500/20 text-amber-300 text-[10px] font-black uppercase px-2.5 py-1 rounded-full border border-amber-500/30">
+                Admin
+              </span>
+            </div>
+
+            <table className="w-full text-left">
+              <thead className="bg-slate-50 text-[10px] font-black uppercase tracking-widest text-slate-400 border-b border-slate-200">
+                <tr>
+                  <th className="px-6 py-3">Nome / Administrador</th>
+                  <th className="px-6 py-3">E-mail</th>
+                  <th className="px-6 py-3">Permissão</th>
+                  <th className="px-6 py-3 text-center">Status</th>
+                  <th className="px-6 py-3 text-right">Ações</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-bold text-slate-700">
+                {admins.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-6 py-8 text-center text-slate-400 font-medium text-xs">
+                      Nenhum administrador cadastrado.
+                    </td>
+                  </tr>
+                ) : (
+                  admins.map(sel => (
+                    <tr key={sel.id} className="hover:bg-slate-50 transition-colors">
+                      <td className="px-6 py-3.5 italic uppercase text-slate-950 font-black">
+                        <div className="flex items-center gap-2">
+                          {sel.name}
+                          <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[8px] font-black uppercase">
+                            Admin Master
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-6 py-3.5 text-xs text-slate-600 font-medium">{sel.email || '-'}</td>
+                      <td className="px-6 py-3.5 text-slate-500 text-xs font-semibold">Acesso Geral</td>
+                      <td className="px-6 py-3.5 text-center">
+                        <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase ${
+                          sel.status === 'inactive' ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'
+                        }`}>
+                          {sel.status === 'inactive' ? 'Inativo' : 'Ativo'}
+                        </span>
+                      </td>
+                      <td className="px-6 py-3.5 text-right">
+                        <button
+                          onClick={() => {
+                            setEditingSeller(sel);
+                            setSaveError(null);
+                            setNewSeller({
+                              name: sel.name,
+                              email: sel.email,
+                              commissionRate: sel.commissionRate,
+                              status: sel.status,
+                              role: UserRole.ADMIN
+                            });
+                            setShowNewSellerModal(true);
+                          }}
+                          className="p-2 bg-slate-100 rounded-lg text-slate-600 hover:bg-slate-900 hover:text-white transition-all shadow-sm active:scale-95"
+                          title="Editar Usuário"
+                        >
+                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* SEÇÃO 3: FINANCEIRO */}
+          {financeUsers.length > 0 && (
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm space-y-0">
+              <div className="bg-slate-900 px-6 py-4 flex items-center justify-between border-b border-slate-800">
+                <div className="flex items-center gap-2">
+                  <span className="text-xl">📊</span>
+                  <div>
+                    <h4 className="text-xs font-black uppercase text-white tracking-wider">
+                      Equipe Financeira
+                    </h4>
+                    <p className="text-[10px] text-slate-400">
+                      Acesso ao módulo financeiro e fluxo de caixa ({financeUsers.length} cadastrado(s))
+                    </p>
+                  </div>
+                </div>
+                <span className="bg-purple-500/20 text-purple-300 text-[10px] font-black uppercase px-2.5 py-1 rounded-full border border-purple-500/30">
+                  Financeiro
+                </span>
+              </div>
+
+              <table className="w-full text-left">
+                <thead className="bg-slate-50 text-[10px] font-black uppercase tracking-widest text-slate-400 border-b border-slate-200">
+                  <tr>
+                    <th className="px-6 py-3">Nome</th>
+                    <th className="px-6 py-3">E-mail</th>
+                    <th className="px-6 py-3">Permissão</th>
+                    <th className="px-6 py-3 text-center">Status</th>
+                    <th className="px-6 py-3 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 font-bold text-slate-700">
+                  {financeUsers.map(sel => (
+                    <tr key={sel.id} className="hover:bg-slate-50 transition-colors">
+                      <td className="px-6 py-3.5 italic uppercase text-slate-950 font-black">
+                        <div className="flex items-center gap-2">
+                          {sel.name}
+                          <span className="px-2 py-0.5 rounded bg-purple-100 text-purple-800 text-[8px] font-black uppercase">
+                            Financeiro
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-6 py-3.5 text-xs text-slate-600 font-medium">{sel.email || '-'}</td>
+                      <td className="px-6 py-3.5 text-slate-500 text-xs font-semibold">Módulo Financeiro</td>
+                      <td className="px-6 py-3.5 text-center">
+                        <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase ${
+                          sel.status === 'inactive' ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'
+                        }`}>
+                          {sel.status === 'inactive' ? 'Inativo' : 'Ativo'}
+                        </span>
+                      </td>
+                      <td className="px-6 py-3.5 text-right">
+                        <button 
+                          onClick={() => {
+                            setEditingSeller(sel);
+                            setNewSeller({
+                              name: sel.name,
+                              email: sel.email,
+                              commissionRate: sel.commissionRate,
+                              status: sel.status,
+                              role: UserRole.FINANCE
+                            });
+                            setShowNewSellerModal(true);
+                          }}
+                          className="p-2 bg-slate-100 rounded-lg text-slate-600 hover:bg-slate-900 hover:text-white transition-all shadow-sm active:scale-95"
+                          title="Editar Usuário"
+                        >
+                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 

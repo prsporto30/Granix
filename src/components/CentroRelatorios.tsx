@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { DataService, STORAGE_KEYS } from '../services/dataService';
-import { Quote, QuoteStatus, Client, User, ProductionTask, ProductionStatus, Material } from '../types';
+import { Quote, QuoteStatus, Client, User, ProductionTask, ProductionStatus, Material, isCopyQuote } from '../types';
 import { formatCurrency } from '../utils/currency';
 import QuotePreview from './QuotePreview';
 
@@ -132,6 +132,7 @@ const CentroRelatorios: React.FC = () => {
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
     return (quotes || []).filter(q => {
+      if (isCopyQuote(q)) return false;
       const isStatusValid = q.status === QuoteStatus.DRAFT || q.status === QuoteStatus.PENDING || q.status === QuoteStatus.APPROVED;
       const isRecent = new Date(q.createdAt) >= thirtyDaysAgo;
       return isStatusValid && isRecent;

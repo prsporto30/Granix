@@ -1,6 +1,6 @@
 
 import { initializeApp } from "firebase/app";
-import { getAuth, onAuthStateChanged } from "firebase/auth";
+import { getAuth } from "firebase/auth";
 import {
   getFirestore,
   collection,
@@ -18,7 +18,7 @@ import {
 import firebaseConfig from "../../firebase-applet-config.json";
 
 const app = initializeApp(firebaseConfig);
-const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+const db = getFirestore(app);
 const auth = getAuth(app);
 
 export { app as firebaseApp, auth, firebaseConfig };
@@ -29,22 +29,16 @@ async function testConnection() {
     await getDocFromServer(doc(db, 'test', 'connection'));
     console.log("Firestore connection successful.");
   } catch (error: any) {
-    console.error("Firestore connection test failed:", error);
-    if(error instanceof Error && error.message.includes('the client is offline')) {
-      console.error("ERRO DE CONEXÃO: O cliente está offline. Verifique sua conexão com a internet ou as permissões do Firebase (firestore.rules).");
+    if (error?.code === 'permission-denied') {
+      console.warn("Firestore connection test: permission denied for test/connection. Check firestore.rules.");
+    } else if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.warn("Firestore connection test: client is offline.");
     } else {
-      console.error("ERRO DE CONEXÃO FIREBASE:", error.message);
+      console.warn("Firestore connection test warning:", error?.message || error);
     }
   }
 }
-// Só testa a conexão depois que houver um usuário autenticado — antes disso,
-// firestore.rules bloqueia a leitura (request.auth != null) e o teste falharia
-// com permission-denied mesmo com o Firestore saudável.
-onAuthStateChanged(auth, (user) => {
-  if (user) {
-    testConnection();
-  }
-});
+testConnection();
 
 enum OperationType {
   CREATE = 'create',

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { DataService, STORAGE_KEYS } from '../services/dataService';
-import { Quote, QuoteStatus, Client, User } from '../types';
+import { Quote, QuoteStatus, Client, User, isCopyQuote } from '../types';
 import { maskCurrency } from '../utils/currency';
 import ProfessionalProposal from './ProfessionalProposal';
 
@@ -20,7 +20,7 @@ const Recuperacao: React.FC<RecuperacaoProps> = ({ onNavigateToQuotes }) => {
   // Estados de Filtro
   const [filterSellerId, setFilterSellerId] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
-  const [filterQuoteId, setFilterQuoteId] = useState('');
+  const [filterClientName, setFilterClientName] = useState('');
   const [filterStartDate, setFilterStartDate] = useState('');
   const [filterEndDate, setFilterEndDate] = useState('');
   const [filterMonth, setFilterMonth] = useState('');
@@ -61,6 +61,7 @@ const Recuperacao: React.FC<RecuperacaoProps> = ({ onNavigateToQuotes }) => {
 
   const filteredQuotes = useMemo(() => {
     return quotes.filter(q => {
+      if (isCopyQuote(q)) return false;
       // Usa a data de reativação (se houver) para decidir se o orçamento já "envelheceu"
       // de novo — evita que reativar e depois abandonar o traga de volta pra cá na hora.
       const daysOld = calculateDaysOld(q.reactivatedAt || q.createdAt);
@@ -69,8 +70,9 @@ const Recuperacao: React.FC<RecuperacaoProps> = ({ onNavigateToQuotes }) => {
       
       if (!(isOldOpenOrNegotiation || isRejected)) return false;
 
-      // Filtro por Nr Código (ID)
-      if (filterQuoteId && !q.id.toLowerCase().includes(filterQuoteId.toLowerCase())) return false;
+      // Filtro por Cliente Final
+      const clientName = clients.find(c => c.id === q.clientId)?.name || "";
+      if (filterClientName && !clientName.toLowerCase().includes(filterClientName.toLowerCase())) return false;
       
       // Filtro por Vendedor
       if (filterSellerId && q.sellerId !== filterSellerId) return false;
@@ -99,7 +101,7 @@ const Recuperacao: React.FC<RecuperacaoProps> = ({ onNavigateToQuotes }) => {
       
       return true;
     }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  }, [quotes, filterQuoteId, filterSellerId, filterStatus, filterMonth, filterStartDate, filterEndDate]);
+  }, [quotes, filterClientName, filterSellerId, filterStatus, filterMonth, filterStartDate, filterEndDate]);
 
   const handleArchive = async (quote: Quote) => {
     if (!window.confirm('Deseja arquivar este orçamento? Ele será movido para o histórico.')) {
@@ -177,7 +179,7 @@ const Recuperacao: React.FC<RecuperacaoProps> = ({ onNavigateToQuotes }) => {
             </div>
             {!isFiltersExpanded && (
               <div className="flex gap-2">
-                {filterQuoteId && <span className="bg-slate-100 px-2 py-0.5 rounded text-[10px] font-semibold text-slate-500 uppercase border border-slate-200">ID: {filterQuoteId}</span>}
+                {filterClientName && <span className="bg-slate-100 px-2 py-0.5 rounded text-[10px] font-semibold text-slate-500 uppercase border border-slate-200">Cliente: {filterClientName}</span>}
                 {filterStatus !== 'ALL' && <span className="bg-slate-100 px-2 py-0.5 rounded text-[10px] font-semibold text-slate-500 uppercase border border-slate-200">{filterStatus}</span>}
                 {filterMonth && <span className="bg-slate-100 px-2 py-0.5 rounded text-[10px] font-semibold text-slate-500 uppercase border border-slate-200">{filterMonth}</span>}
               </div>
@@ -187,15 +189,15 @@ const Recuperacao: React.FC<RecuperacaoProps> = ({ onNavigateToQuotes }) => {
           {isFiltersExpanded && (
             <div className="px-6 pb-6 space-y-4 animate-in fade-in slide-in-from-top-2 duration-300">
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-                {/* Filtro por Código */}
+                {/* Filtro por Cliente */}
                 <div className="space-y-1">
-                  <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block text-left">Nr Código</label>
+                  <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block text-left">Cliente Final</label>
                   <input 
                     type="text" 
-                    placeholder="Ex: ORC-1234"
+                    placeholder="Buscar por cliente..."
                     className="w-full bg-white border border-slate-300 rounded px-3 py-2 text-xs font-medium outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all text-left"
-                    value={filterQuoteId}
-                    onChange={e => setFilterQuoteId(e.target.value)}
+                    value={filterClientName}
+                    onChange={e => setFilterClientName(e.target.value)}
                   />
                 </div>
 
@@ -253,7 +255,7 @@ const Recuperacao: React.FC<RecuperacaoProps> = ({ onNavigateToQuotes }) => {
                     onClick={() => {
                       setFilterSellerId('');
                       setFilterStatus('ALL');
-                      setFilterQuoteId('');
+                      setFilterClientName('');
                       setFilterStartDate('');
                       setFilterEndDate('');
                       setFilterMonth('');

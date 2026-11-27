@@ -1,10 +1,12 @@
 {
   "projectId": "marmorize-161e7",
-  "appId": "1:386899129682:web:75195f7dc105633afd768b",
+  "appId": "1:386899129682:web:f8c879c8e0834c7afd768b",
   "apiKey": "AIzaSyDRDbM72_TPfd_rTFIkaat5DLmcgdMR1Ro",
   "authDomain": "marmorize-161e7.firebaseapp.com",
-  "firestoreDatabaseId": "(default)",
+  "firestoreDatabaseId": "ai-studio-granix-b80af812-3f42-4630-ac66-34bc71220978",
   "storageBucket": "marmorize-161e7.firebasestorage.app",
   "messagingSenderId": "386899129682",
-  "measurementId": ""
+  "measurementId": "",
+  "oAuthClientId": "386899129682-657bdlsd7gjbgbn0phcgi6dhv57lk863.apps.googleusercontent.com",
+  "recaptchaSiteKey": ""
 }

@@ -1,3 +1,4 @@
+import { toTitleCase } from "../utils/stringUtils";
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Quote, Client, ProductionTask } from '../types';
@@ -50,7 +51,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     // Buscar Cliente
     const client = clients.find(c => c.id === q.clientId);
     if (client) {
-      setClientName(client.name);
+      setClientName(toTitleCase(client.name));
       setClientDocument(client.document || '');
     } else {
       setClientName('Cliente Não Informado');

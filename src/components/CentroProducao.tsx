@@ -15,6 +15,7 @@ import QuotePreview from './QuotePreview';
 import QuoteManager from './QuoteManager';
 import { ReceiptModal } from './ReceiptModal';
 import ProfessionalProposal from './ProfessionalProposal';
+import PieceMemoryModal from './PieceMemoryModal';
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; border: string; text: string; next: ProductionStatus | null; nextLabel: string; prev: ProductionStatus | null; prevLabel: string }> = {
   [ProductionStatus.CLOSED_SALE]: { label: 'Venda Fechada', color: 'bg-slate-100', border: 'border-slate-300', text: 'text-slate-700', next: ProductionStatus.CUTTING, nextLabel: 'Em Corte', prev: null, prevLabel: '' },
@@ -25,6 +26,7 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; border: stri
   // "Em Entrega" não avança mais por aqui — a confirmação final de entrega é feita na tela de Logística.
   [ProductionStatus.DELIVERY]: { label: 'Em Entrega', color: 'bg-indigo-50', border: 'border-indigo-200', text: 'text-indigo-700', next: null, nextLabel: '', prev: ProductionStatus.PENDING, prevLabel: 'Pendente' },
   [ProductionStatus.DELIVERED]: { label: 'Entregue', color: 'bg-green-100', border: 'border-green-300', text: 'text-green-800', next: null, nextLabel: '', prev: ProductionStatus.DELIVERY, prevLabel: 'Em Entrega' },
+  [ProductionStatus.ARCHIVED]: { label: 'Arquivado', color: 'bg-slate-200', border: 'border-slate-400', text: 'text-slate-700', next: null, nextLabel: '', prev: ProductionStatus.DELIVERED, prevLabel: 'Entregue' },
 };
 
 interface CentroProducaoProps { 
@@ -63,7 +65,7 @@ const parseNotes = (notes?: string): Observation[] => {
 const serializeNotes = (obs: Observation[]): string => JSON.stringify(obs);
 
 const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) => {
-  const [activeTab, setActiveTab] = useState<'kanban' | 'calendar' | 'list'>('kanban');
+  const [activeTab, setActiveTab] = useState<'kanban' | 'calendar' | 'list' | 'archived'>('kanban');
   const [tasks, setTasks] = useState<ProductionTask[]>([]);
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
@@ -88,6 +90,7 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
   const [receiptTask, setReceiptTask] = useState<ProductionTask | null>(null);
   const [users, setUsers] = useState<User[]>([]);
   const [printingProposal, setPrintingProposal] = useState<Quote | null>(null);
+  const [pieceMemoryJob, setPieceMemoryJob] = useState<{ task?: ProductionTask; quote: Quote } | null>(null);
   
   // Estados de Filtro Avançado
   const [filterSearch, setFilterSearch] = useState('');
@@ -471,6 +474,26 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
                                   📄 Orçamento
                                 </button>
 
+                                {/* Memória das Peças */}
+                                <button
+                                  onClick={() => handleOpenPieceMemory(task)}
+                                  className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all active:scale-95"
+                                  title="Consultar Memória de Cálculo e Construção das Peças"
+                                >
+                                  📐 Peças
+                                </button>
+
+                                {/* Arquivar para tarefas Entregues */}
+                                {task.status === ProductionStatus.DELIVERED && (
+                                  <button
+                                    onClick={() => handleArchiveTask(task)}
+                                    className="px-3 py-1.5 bg-slate-100 hover:bg-slate-800 text-slate-700 hover:text-white border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all active:scale-95 shadow-sm"
+                                    title="Arquivar compromisso entregue"
+                                  >
+                                    📦 Arquivar
+                                  </button>
+                                )}
+
                                 {/* Retornar para Orçamento se for Venda Fechada */}
                                 {task.status === ProductionStatus.CLOSED_SALE && !task.quoteId.startsWith('import-') && quotes.find(q => q.id === task.quoteId) && (
                                   <button
@@ -541,8 +564,21 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
     const { task, type } = osJob;
     const quote = quotes.find(q => q.id === task.quoteId);
 
-    // Agrupar subpeças por material
-    const materialsMap = new Map<string, { materialName: string; subpieces: any[]; totalArea: number }>();
+    // Agrupar subpeças e suas composições (Tampo, Saia, Frontão, etc.) por material
+    const materialsMap = new Map<string, {
+      materialName: string;
+      subpieces: {
+        envName: string;
+        itemDescription: string;
+        pieceLabel: string;
+        componentName: string;
+        length: number;
+        width: number;
+        quantity: number;
+        area: number;
+      }[];
+      totalArea: number;
+    }>();
 
     quote?.environments.forEach(env => {
       env.items.forEach(item => {
@@ -554,14 +590,52 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
         }
 
         const group = materialsMap.get(materialName)!;
-        item.pieces.forEach(p => {
+        const pieces = item.pieces || [];
+
+        if (pieces.length === 0) {
           group.subpieces.push({
-            ...p,
             envName: env.name,
-            itemDescription: item.description
+            itemDescription: item.description || 'Item Técnico',
+            pieceLabel: '',
+            componentName: 'Área consolidada',
+            length: 0,
+            width: 0,
+            quantity: 1,
+            area: Number(item.area) || 0,
           });
-          group.totalArea += p.area;
-        });
+          group.totalArea += Number(item.area) || 0;
+        } else {
+          pieces.forEach((p, pIdx) => {
+            const pieceLabel = pieces.length > 1 ? `Peça ${pIdx + 1}` : '';
+            const comps = p.compositionItems || [];
+            if (comps.length > 0) {
+              comps.forEach(comp => {
+                group.subpieces.push({
+                  envName: env.name,
+                  itemDescription: item.description || 'Item Técnico',
+                  pieceLabel,
+                  componentName: comp.description || 'Parte',
+                  length: Number(comp.length) || 0,
+                  width: Number(comp.width) || 0,
+                  quantity: Number(comp.quantity) || 1,
+                  area: Number(comp.area) || 0,
+                });
+              });
+            } else {
+              group.subpieces.push({
+                envName: env.name,
+                itemDescription: item.description || 'Item Técnico',
+                pieceLabel,
+                componentName: '',
+                length: Number(p.length) || 0,
+                width: Number(p.width) || 0,
+                quantity: 1,
+                area: Number(p.area) || 0,
+              });
+            }
+            group.totalArea += Number(p.area) || 0;
+          });
+        }
       });
     });
 
@@ -670,14 +744,16 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
             </h3>
 
             {groups.length > 0 ? groups.map((group, idx) => (
-              <div key={idx} className="space-y-4 border border-slate-100 rounded-2xl overflow-hidden shadow-sm">
-                <div className="flex items-center justify-between bg-slate-900 text-white px-5 py-3">
+              <div key={idx} className="space-y-4 border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900 text-white px-5 py-3">
                   <p className="text-sm font-black uppercase tracking-widest italic">{group.materialName}</p>
-                  <div className="flex items-center gap-4">
-                    <span className="text-[10px] font-black uppercase tracking-widest opacity-60">
-                      Total Material:
+                  <div className="flex items-center gap-4 font-mono tabular-nums">
+                    <span className="text-[11px] font-semibold text-slate-300">
+                      Líquido: <strong className="text-white">{group.totalArea.toFixed(3)} m²</strong>
                     </span>
-                    <span className="text-xs font-black italic">{group.totalArea.toFixed(2)} m²</span>
+                    <span className="text-[11px] font-semibold text-emerald-300">
+                      c/ 10% Perda: <strong className="text-emerald-200">{(group.totalArea * 1.1).toFixed(3)} m²</strong>
+                    </span>
                   </div>
                 </div>
 
@@ -685,22 +761,37 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
                   <table className="w-full text-left">
                     <thead>
                       <tr className="text-[9px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-100">
-                        <th className="pb-3 px-2">Referência de Ambiente / Item</th>
+                        <th className="pb-3 px-2">Ambiente / Item / Parte</th>
                         <th className="pb-3 text-right px-2">Comprimento</th>
                         <th className="pb-3 text-right px-2">Largura</th>
-                        <th className="pb-3 text-right px-2">Área Unit.</th>
+                        <th className="pb-3 text-center px-2">Qtd</th>
+                        <th className="pb-3 text-right px-2">Área</th>
                       </tr>
                     </thead>
-                    <tbody className="text-[11px] font-bold text-slate-700 divide-y divide-slate-50">
+                    <tbody className="text-[11px] font-bold text-slate-700 divide-y divide-slate-100">
                       {group.subpieces.map((p, pIdx) => (
                         <tr key={pIdx} className="hover:bg-slate-50/50 transition-colors">
-                          <td className="py-4 px-2">
+                          <td className="py-3 px-2">
                              <span className="text-slate-400 uppercase text-[9px] block mb-0.5">{p.envName}</span>
-                             <span className="text-slate-900">{p.itemDescription}</span>
+                             <span className="text-slate-900 block">{p.itemDescription}</span>
+                             {(p.pieceLabel || p.componentName) && (
+                               <span className="text-slate-500 text-[10px] font-semibold block mt-0.5">
+                                 {[p.pieceLabel, p.componentName].filter(Boolean).join(' · ')}
+                               </span>
+                             )}
                           </td>
-                          <td className="py-4 text-right px-2 font-mono">{p.length} cm</td>
-                          <td className="py-4 text-right px-2 font-mono">{p.width} cm</td>
-                          <td className="py-4 text-right px-2 font-black text-slate-900">{p.area.toFixed(2)} m²</td>
+                          <td className="py-3 text-right px-2 font-mono tabular-nums">
+                            {p.length > 0 ? `${p.length.toFixed(2)} m` : '—'}
+                          </td>
+                          <td className="py-3 text-right px-2 font-mono tabular-nums">
+                            {p.width > 0 ? `${p.width.toFixed(2)} m` : '—'}
+                          </td>
+                          <td className="py-3 text-center px-2 font-mono tabular-nums text-slate-600">
+                            {p.quantity}x
+                          </td>
+                          <td className="py-3 text-right px-2 font-mono tabular-nums font-black text-slate-900">
+                            {p.area.toFixed(3)} m²
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -1241,6 +1332,27 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
     setViewingQuote(quote);
   };
 
+  const handleOpenPieceMemory = (task: ProductionTask) => {
+    if (task.quoteId.startsWith('import-')) {
+      setUnavailableQuoteMessage({
+        title: "Memória das peças não disponível",
+        text: "Este pedido foi importado do sistema anterior (Trello). Consulte os detalhes das peças no Drive da empresa."
+      });
+      return;
+    }
+
+    const quote = quotes.find(q => q.id === task.quoteId);
+    if (!quote) {
+      setUnavailableQuoteMessage({
+        title: "Memória das peças não disponível",
+        text: "Orçamento vinculado não encontrado no sistema."
+      });
+      return;
+    }
+
+    setPieceMemoryJob({ task, quote });
+  };
+
   const updateTaskStatus = async (task: ProductionTask, newStatus: ProductionStatus) => {
     const updatedTask: ProductionTask = {
       ...task,
@@ -1261,6 +1373,203 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
       console.error('Erro ao atualizar status:', error);
       alert('Erro ao atualizar o status. Verifique sua conexão e tente novamente.');
     }
+  };
+
+  const handleArchiveTask = async (task: ProductionTask) => {
+    if (!window.confirm(`Deseja arquivar o compromisso de "${task.clientName}"?`)) {
+      return;
+    }
+
+    const updatedTask: ProductionTask = {
+      ...task,
+      status: ProductionStatus.ARCHIVED,
+      dataArquivamento: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+
+    try {
+      await DataService.syncItem(STORAGE_KEYS.PRODUCTION, updatedTask);
+      setTasks(prev => prev.map(t => t.id === task.id ? updatedTask : t));
+      if (selectedTask?.id === task.id) {
+        setSelectedTask(null);
+      }
+      alert('Compromisso arquivado com sucesso!');
+    } catch (error) {
+      console.error('Erro ao arquivar compromisso:', error);
+      alert('Erro ao arquivar compromisso. Tente novamente.');
+    }
+  };
+
+  const handleUnarchiveTask = async (task: ProductionTask) => {
+    if (!window.confirm(`Deseja desarquivar o compromisso de "${task.clientName}"? Ele voltará para a lista de entregues.`)) {
+      return;
+    }
+
+    const updatedTask: ProductionTask = {
+      ...task,
+      status: ProductionStatus.DELIVERED,
+      updatedAt: new Date().toISOString()
+    };
+
+    try {
+      await DataService.syncItem(STORAGE_KEYS.PRODUCTION, updatedTask);
+      setTasks(prev => prev.map(t => t.id === task.id ? updatedTask : t));
+      if (selectedTask?.id === task.id) {
+        setSelectedTask(updatedTask);
+      }
+      alert('Compromisso desarquivado com sucesso!');
+    } catch (error) {
+      console.error('Erro ao desarquivar compromisso:', error);
+      alert('Erro ao desarquivar compromisso. Tente novamente.');
+    }
+  };
+
+  const renderArchivedTab = () => {
+    const archivedTasks = tasks.filter(t => t.status === ProductionStatus.ARCHIVED);
+    
+    // Filtra por busca se houver
+    const filteredArchived = archivedTasks.filter(t => {
+      if (!filterSearch) return true;
+      const q = filterSearch.toLowerCase();
+      return (
+        t.clientName.toLowerCase().includes(q) ||
+        t.quoteId.toLowerCase().includes(q) ||
+        (t.sellerName && t.sellerName.toLowerCase().includes(q))
+      );
+    });
+
+    const totalArchivedValue = filteredArchived.reduce((acc, t) => acc + (t.totalValue || 0), 0);
+
+    return (
+      <div className="space-y-6 animate-in fade-in duration-500">
+        {/* Banner Informativo */}
+        <div className="bg-slate-900 rounded-3xl p-6 text-white flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-xl">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="text-xl">📁</span>
+              <h3 className="text-xl font-black uppercase tracking-tight italic">Compromissos Arquivados</h3>
+            </div>
+            <p className="text-xs text-slate-400 font-medium">
+              Histórico de compromissos finalizados e arquivados no sistema.
+            </p>
+          </div>
+          <div className="flex items-center gap-6 bg-slate-800/80 px-6 py-3 rounded-2xl border border-slate-700/60">
+            <div>
+              <p className="text-[9px] font-black uppercase tracking-widest text-slate-400 italic">Total Arquivados</p>
+              <p className="text-lg font-black text-emerald-400">{filteredArchived.length} compromisso(s)</p>
+            </div>
+            <div className="w-px h-8 bg-slate-700"></div>
+            <div>
+              <p className="text-[9px] font-black uppercase tracking-widest text-slate-400 italic">Valor Acumulado</p>
+              <p className="text-lg font-black text-white">{formatCurrency(totalArchivedValue)}</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Tabela de Arquivados */}
+        <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+          {filteredArchived.length === 0 ? (
+            <div className="p-12 text-center space-y-3">
+              <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto text-slate-400 text-2xl">
+                📁
+              </div>
+              <p className="text-sm font-black text-slate-400 uppercase tracking-widest italic">
+                Nenhum compromisso arquivado encontrado.
+              </p>
+              <p className="text-xs text-slate-400">
+                Os compromissos que estão na lista de entregues podem ser arquivados clicando no botão "📦 Arquivar".
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-100 text-[10px] font-black uppercase tracking-widest text-slate-400 bg-slate-50/50">
+                    <th className="py-4 px-6">Cliente / ID Orçamento</th>
+                    <th className="py-4 px-6">Vendedor</th>
+                    <th className="py-4 px-6">Data Arquivamento</th>
+                    <th className="py-4 px-6 text-right">Valor Total</th>
+                    <th className="py-4 px-6 text-center">Observações</th>
+                    <th className="py-4 px-6 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredArchived.map(task => {
+                    const obsCount = parseNotes(task.notes).length;
+                    return (
+                      <tr key={task.id} className="hover:bg-slate-50/50 transition-colors">
+                        <td className="py-4 px-6">
+                          <p className="font-black text-slate-900 text-sm uppercase tracking-tight">
+                            {task.clientName}
+                          </p>
+                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">
+                            ID #{task.quoteId.slice(-6)}
+                          </p>
+                        </td>
+                        <td className="py-4 px-6 text-xs font-bold text-slate-600">
+                          {task.sellerName || 'N/A'}
+                        </td>
+                        <td className="py-4 px-6 text-xs font-semibold text-slate-600">
+                          {formatDate(task.dataArquivamento || task.updatedAt)}
+                        </td>
+                        <td className="py-4 px-6 text-right font-black text-slate-900 text-sm">
+                          {formatCurrency(task.totalValue)}
+                        </td>
+                        <td className="py-4 px-6 text-center">
+                          <button
+                            onClick={() => setObsModal(task)}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border transition-all hover:bg-slate-100 ${
+                              obsCount > 0 
+                                ? 'bg-amber-50 text-amber-700 border-amber-200 font-bold' 
+                                : 'bg-slate-50 text-slate-400 border-slate-200'
+                            }`}
+                          >
+                            <span className="text-[11px]">💬</span>
+                            <span className="text-[10px] uppercase tracking-wider">{obsCount} obs</span>
+                          </button>
+                        </td>
+                        <td className="py-4 px-6 text-right">
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              onClick={() => setSelectedTask(task)}
+                              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all active:scale-95"
+                              title="Ver dados do compromisso arquivado"
+                            >
+                              🔍 Detalhes
+                            </button>
+                            <button
+                              onClick={() => handleViewQuote(task)}
+                              className="px-3 py-1.5 bg-sky-50 hover:bg-sky-100 text-sky-700 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all active:scale-95"
+                              title="Ver Orçamento"
+                            >
+                              📄 Orçamento
+                            </button>
+                            <button
+                              onClick={() => handleOpenPieceMemory(task)}
+                              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all active:scale-95"
+                              title="Consultar Memória de Cálculo e Construção das Peças"
+                            >
+                              📐 Peças
+                            </button>
+                            <button
+                              onClick={() => handleUnarchiveTask(task)}
+                              className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all active:scale-95"
+                              title="Restaurar para a lista de entregues"
+                            >
+                              ↩️ Desarquivar
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    );
   };
 
   const getUrgencyColor = (dateStr: string | undefined, status: ProductionStatus) => {
@@ -1367,76 +1676,91 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
         </div>
       )}
       
-      {/* HEADER & TABS */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex bg-slate-100 p-1 rounded-xl w-fit">
+      {/* HEADER & TABS COMPACTOS */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="flex bg-slate-100 p-1 rounded-xl w-full sm:w-auto overflow-x-auto no-scrollbar">
           <button
             onClick={() => setActiveTab('kanban')}
-            className={`px-6 py-2 rounded-lg text-xs font-black uppercase tracking-widest transition-all ${
-              activeTab === 'kanban' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+            className={`px-3 sm:px-5 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider transition-all whitespace-nowrap ${
+              activeTab === 'kanban' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
             }`}
           >
             📋 Kanban
           </button>
           <button
             onClick={() => setActiveTab('calendar')}
-            className={`px-6 py-2 rounded-lg text-xs font-black uppercase tracking-widest transition-all ${
-              activeTab === 'calendar' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+            className={`px-3 sm:px-5 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider transition-all whitespace-nowrap ${
+              activeTab === 'calendar' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
             }`}
           >
             📅 Calendário
           </button>
           <button
             onClick={() => setActiveTab('list')}
-            className={`px-6 py-2 rounded-lg text-xs font-black uppercase tracking-widest transition-all ${
-              activeTab === 'list' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+            className={`px-3 sm:px-5 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider transition-all whitespace-nowrap ${
+              activeTab === 'list' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
             }`}
           >
-            📝 Lista de Compromissos
+            📝 Lista
+          </button>
+          <button
+            onClick={() => setActiveTab('archived')}
+            className={`px-3 sm:px-5 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 whitespace-nowrap ${
+              activeTab === 'archived' ? 'bg-slate-900 text-white shadow-2xs' : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            <span>📁 Arquivados</span>
+            {tasks.filter(t => t.status === ProductionStatus.ARCHIVED).length > 0 && (
+              <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-extrabold ${
+                activeTab === 'archived' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
+              }`}>
+                {tasks.filter(t => t.status === ProductionStatus.ARCHIVED).length}
+              </span>
+            )}
           </button>
         </div>
 
         <button 
           onClick={loadData}
-          className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-500 hover:text-slate-900 transition-all"
+          className="self-end sm:self-auto flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-slate-500 hover:text-slate-900 transition-all py-1 px-2 rounded-lg hover:bg-slate-100"
         >
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
           </svg>
-          Atualizar Jobs
+          Atualizar
         </button>
       </div>
 
-      {/* BARRA DE FILTROS AVANÇADOS */}
-      <div className="bg-white rounded-[24px] border border-slate-200 shadow-sm overflow-hidden mb-2">
+      {/* BARRA DE FILTROS AVANÇADOS ULTRA-COMPACTA */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden mb-1">
         <button 
           onClick={() => setIsFiltersExpanded(!isFiltersExpanded)}
-          className="w-full flex items-center justify-between p-4 px-6 hover:bg-slate-50 transition-colors"
+          className="w-full flex items-center justify-between p-2.5 px-3.5 hover:bg-slate-50 transition-colors"
         >
           <div className="flex items-center gap-2">
             <svg className={`w-3.5 h-3.5 text-slate-500 transition-transform duration-300 ${isFiltersExpanded ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 9l-7 7-7-7" /></svg>
-            <h4 className="text-xs font-semibold text-slate-700 uppercase tracking-wider text-left">Filtros Avançados de Produção</h4>
+            <h4 className="text-[11px] font-bold text-slate-700 uppercase tracking-wider text-left">Filtros de Produção</h4>
           </div>
           {!isFiltersExpanded && (
-            <div className="flex gap-2">
-              {filterSearch && <span className="bg-slate-100 px-2 py-0.5 rounded text-[10px] font-semibold text-slate-500 uppercase border border-slate-200">Busca: {filterSearch}</span>}
-              {filterSellerName && <span className="bg-slate-100 px-2 py-0.5 rounded text-[10px] font-semibold text-slate-500 uppercase border border-slate-200">Vend: {filterSellerName}</span>}
-              {filterProductionStatus !== 'ALL' && <span className="bg-slate-100 px-2 py-0.5 rounded text-[10px] font-semibold text-slate-500 uppercase border border-slate-200">Estágio: {STATUS_CONFIG[filterProductionStatus]?.label}</span>}
-              {filterDeliveryMonth && <span className="bg-slate-100 px-2 py-0.5 rounded text-[10px] font-semibold text-slate-500 uppercase border border-slate-200">Mês: {filterDeliveryMonth}</span>}
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar max-w-[60%] justify-end">
+              {filterSearch && <span className="bg-slate-100 px-1.5 py-0.5 rounded text-[9px] font-bold text-slate-600 uppercase border border-slate-200 truncate max-w-[100px]">🔍 {filterSearch}</span>}
+              {filterSellerName && <span className="bg-slate-100 px-1.5 py-0.5 rounded text-[9px] font-bold text-slate-600 uppercase border border-slate-200 truncate max-w-[100px]">👤 {filterSellerName}</span>}
+              {filterProductionStatus !== 'ALL' && <span className="bg-slate-100 px-1.5 py-0.5 rounded text-[9px] font-bold text-slate-600 uppercase border border-slate-200 truncate">{STATUS_CONFIG[filterProductionStatus]?.label}</span>}
+              {filterDeliveryMonth && <span className="bg-slate-100 px-1.5 py-0.5 rounded text-[9px] font-bold text-slate-600 uppercase border border-slate-200">📅 {filterDeliveryMonth}</span>}
             </div>
           )}
         </button>
         
         {isFiltersExpanded && (
-          <div className="px-6 pb-6 space-y-4 animate-in fade-in slide-in-from-top-2 duration-300">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+          <div className="px-4 pb-4 space-y-3 animate-in fade-in slide-in-from-top-2 duration-200 border-t border-slate-100 pt-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
               {/* Filtro por Busca */}
               <div className="space-y-1">
-                <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block text-left">Buscar Cliente / ID / Vendedor</label>
+                <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider block text-left">Buscar Cliente / ID / Vendedor</label>
                 <input 
                   type="text" 
                   placeholder="Ex: Nome do cliente ou ID"
-                  className="w-full bg-white border border-slate-300 rounded px-3 py-2 text-xs font-medium outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all text-left"
+                  className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-medium outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 transition-all text-left"
                   value={filterSearch}
                   onChange={e => setFilterSearch(e.target.value)}
                 />
@@ -1444,9 +1768,9 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
 
               {/* Filtro por Vendedor */}
               <div className="space-y-1">
-                <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block text-left">Vendedor</label>
+                <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider block text-left">Vendedor</label>
                 <select 
-                  className="w-full bg-white border border-slate-300 rounded px-3 py-2 text-xs font-medium outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all appearance-none cursor-pointer text-left"
+                  className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-medium outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 transition-all appearance-none cursor-pointer text-left"
                   value={filterSellerName}
                   onChange={e => setFilterSellerName(e.target.value)}
                 >
@@ -1459,9 +1783,9 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
 
               {/* Filtro por Estágio de Produção */}
               <div className="space-y-1">
-                <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block text-left">Estágio de Produção</label>
+                <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider block text-left">Estágio de Produção</label>
                 <select 
-                  className="w-full bg-white border border-slate-300 rounded px-3 py-2 text-xs font-medium outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all appearance-none cursor-pointer text-left"
+                  className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-medium outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 transition-all appearance-none cursor-pointer text-left"
                   value={filterProductionStatus}
                   onChange={e => setFilterProductionStatus(e.target.value)}
                 >
@@ -1474,10 +1798,10 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
 
               {/* Filtro por Mês de Entrega */}
               <div className="space-y-1">
-                <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block text-left">Mês de Entrega</label>
+                <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider block text-left">Mês de Entrega</label>
                 <input 
                   type="month" 
-                  className="w-full bg-white border border-slate-300 rounded px-3 py-2 text-xs font-medium outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all text-left"
+                  className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-medium outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 transition-all text-left"
                   value={filterDeliveryMonth}
                   onChange={e => {
                     setFilterDeliveryMonth(e.target.value);
@@ -1500,19 +1824,19 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
                     setFilterDeliveryEndDate('');
                     setFilterDeliveryMonth('');
                   }}
-                  className="w-full bg-slate-100 text-slate-600 py-2 rounded text-[10px] font-semibold uppercase tracking-wider hover:bg-slate-200 transition-all border border-slate-200"
+                  className="w-full bg-slate-100 text-slate-600 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider hover:bg-slate-200 transition-all border border-slate-200"
                 >
                   Limpar Filtros
                 </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
               <div className="space-y-1">
-                <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block text-left">Período de Entrega (Início)</label>
+                <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider block text-left">Período de Entrega (Início)</label>
                 <input 
                   type="date" 
-                  className="w-full bg-white border border-slate-300 rounded px-3 py-2 text-xs font-medium outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all text-left"
+                  className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-medium outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 transition-all text-left"
                   value={filterDeliveryStartDate}
                   onChange={e => {
                     setFilterDeliveryStartDate(e.target.value);
@@ -1521,10 +1845,10 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block text-left">Período de Entrega (Término)</label>
+                <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider block text-left">Período de Entrega (Término)</label>
                 <input 
                   type="date" 
-                  className="w-full bg-white border border-slate-300 rounded px-3 py-2 text-xs font-medium outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all text-left"
+                  className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-medium outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 transition-all text-left"
                   value={filterDeliveryEndDate}
                   onChange={e => {
                     setFilterDeliveryEndDate(e.target.value);
@@ -1540,291 +1864,390 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
       {/* CONTENT AREA */}
       {activeTab === 'kanban' ? (
         <div className="min-w-0">
-          <div className="flex justify-end gap-2 mb-4">
-            <button
-               onClick={() => kanbanRef.current?.scrollBy({ left: -320, behavior: 'smooth' })}
-               className="bg-slate-200 hover:bg-slate-300 rounded px-3 py-1 text-sm transition-all"
-            >
-              ‹  Anterior
-            </button>
-            <button
-               onClick={() => kanbanRef.current?.scrollBy({ left: 320, behavior: 'smooth' })}
-               className="bg-slate-200 hover:bg-slate-300 rounded px-3 py-1 text-sm transition-all"
-            >
-              Próxima  ›
-            </button>
+          {/* Navegação de Colunas e Kanban Responsivo Trello */}
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <span className="text-[10px] font-black uppercase tracking-widest text-slate-400 italic">
+              Visão Kanban Mobile (Puxe p/ o lado)
+            </span>
+            <div className="flex gap-1.5">
+              <button
+                 onClick={() => kanbanRef.current?.scrollBy({ left: -280, behavior: 'smooth' })}
+                 className="bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg px-2.5 py-1 text-xs font-bold transition-all border border-slate-200"
+                 title="Rolar Coluna para Esquerda"
+              >
+                ‹
+              </button>
+              <button
+                 onClick={() => kanbanRef.current?.scrollBy({ left: 280, behavior: 'smooth' })}
+                 className="bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg px-2.5 py-1 text-xs font-bold transition-all border border-slate-200"
+                 title="Rolar Coluna para Direita"
+              >
+                ›
+              </button>
+            </div>
           </div>
-          <div ref={kanbanRef} className="flex overflow-x-auto pb-6 gap-6 custom-scrollbar min-h-[70vh]">
+
+          <div 
+            ref={kanbanRef} 
+            className="flex overflow-x-auto snap-x snap-mandatory pb-4 gap-3 custom-scrollbar min-h-[68vh] select-none"
+          >
             {columns.map(status => {
-            const config = STATUS_CONFIG[status];
-            const columnTasks = filteredTasks.filter(t => t.status === status);
+              const config = STATUS_CONFIG[status];
+              const columnTasks = filteredTasks.filter(t => t.status === status);
 
-            return (
-              <div key={status} className="flex-shrink-0 w-80 flex flex-col gap-4">
-                {/* COLUMN HEADER */}
-                <div className={`p-4 rounded-2xl border-b-4 ${config.border} ${config.color} flex items-center justify-between shadow-sm`}>
-                  <h3 className={`font-black uppercase tracking-widest text-[11px] italic ${config.text}`}>
-                    {config.label}
-                  </h3>
-                  <span className={`text-[10px] font-black px-2 py-1 rounded-full bg-white/50 border ${config.border} ${config.text}`}>
-                    {columnTasks.length}
-                  </span>
-                </div>
+              return (
+                <div key={status} className="flex-shrink-0 w-[82vw] max-w-[285px] sm:w-72 md:w-80 snap-center flex flex-col gap-2 bg-slate-100/70 p-2.5 rounded-2xl border border-slate-200/80 h-fit max-h-[calc(100vh-210px)] overflow-y-auto">
+                  {/* COLUMN HEADER */}
+                  <div className={`sticky top-0 bg-white/90 backdrop-blur-xs z-10 p-2.5 px-3 rounded-xl border-b-2 ${config.border} flex items-center justify-between shadow-2xs mb-0.5`}>
+                    <h3 className={`font-black uppercase tracking-wider text-[11px] ${config.text}`}>
+                      {config.label}
+                    </h3>
+                    <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-100 border ${config.border} ${config.text}`}>
+                      {columnTasks.length}
+                    </span>
+                  </div>
 
-                {/* COLUMN CARDS */}
-                <div className="flex flex-col gap-4">
-                  {columnTasks.map(task => {
-                    const urgencyBorder = getUrgencyColor(task.deliveryDate, task.status);
-                    const isOverdue = task.status !== ProductionStatus.DELIVERED && 
-                                     task.deliveryDate && new Date(task.deliveryDate) < new Date(new Date().setHours(0,0,0,0));
+                  {/* COLUMN CARDS (TRELLO STYLE COMPACT CARDS) */}
+                  <div className="flex flex-col gap-2">
+                    {columnTasks.map(task => {
+                      const urgencyBorder = getUrgencyColor(task.deliveryDate, task.status);
+                      
+                      const today = new Date();
+                      today.setHours(0, 0, 0, 0);
+                      let isOverdue = false;
+                      let isToday = false;
+                      
+                      if (task.status !== ProductionStatus.DELIVERED && task.deliveryDate) {
+                        const dDate = new Date(task.deliveryDate);
+                        dDate.setHours(0, 0, 0, 0);
+                        const diffDays = Math.ceil((dDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+                        if (diffDays < 0) isOverdue = true;
+                        else if (diffDays === 0) isToday = true;
+                      }
+                      
+                      const notesCount = parseNotes(task.notes).length;
 
-                    return (
-                      <div 
-                        key={task.id}
-                        className={`bg-white rounded-2xl p-5 shadow-sm border-l-4 ${urgencyBorder} hover:shadow-md transition-all group relative`}
-                      >
-                        {parseNotes(task.notes).length > 0 && (
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setObsModal(task);
-                            }}
-                            className="absolute top-4 right-4 flex items-center gap-1.5 px-2 py-1 bg-slate-100 rounded-lg text-slate-600 hover:bg-slate-200 transition-all z-10 shadow-sm"
-                          >
-                            <span className="text-[10px]">💬</span>
-                            <span className="text-[10px] font-black tracking-widest">{parseNotes(task.notes).length}</span>
-                          </button>
-                        )}
-
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleEditTask(task);
-                          }}
-                          className={`${parseNotes(task.notes).length > 0 ? 'right-16' : 'right-4'} absolute top-4 flex items-center gap-1.5 px-2 py-1 bg-slate-100 rounded-lg text-slate-600 hover:bg-slate-900 hover:text-white transition-all z-10 shadow-sm`}
-                          title="Editar Card"
+                      return (
+                        <div 
+                          key={task.id}
+                          onClick={() => setSelectedTask(task)}
+                          className={`bg-white rounded-xl p-3 shadow-2xs border-l-4 ${urgencyBorder} border-t border-r border-b border-slate-200 hover:border-slate-300 hover:shadow-sm transition-all cursor-pointer group flex flex-col gap-2 relative active:scale-[0.99]`}
                         >
-                          <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                          </svg>
-                        </button>
-
-                        <div className="space-y-4">
-                          <div className="flex justify-between items-start">
-                            <h4 className="font-black text-slate-900 text-sm uppercase tracking-tight leading-tight">
+                          {/* Nome do Cliente & ID */}
+                          <div className="flex items-start justify-between gap-1.5">
+                            <h4 className="font-bold text-slate-900 text-xs sm:text-sm uppercase tracking-tight leading-tight line-clamp-1 flex-1">
                               {task.clientName}
                             </h4>
-                            <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">
+                            <span className="text-[10px] font-mono font-bold text-slate-400 shrink-0">
                               #{task.quoteId.slice(-4)}
                             </span>
                           </div>
 
-                          <div className="grid grid-cols-2 gap-4">
-                            <div className="space-y-1">
-                              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest italic">Entrega</p>
-                              <div className="flex items-center gap-1.5">
-                                <p className={`text-[11px] font-bold ${isOverdue ? 'text-red-600' : 'text-slate-700'}`}>
-                                  {formatDate(task.deliveryDate)}
-                                </p>
-                                {isOverdue && (
-                                  <span className="animate-pulse text-red-600">⚠️</span>
-                                )}
-                              </div>
-                            </div>
-                            <div className="space-y-1">
-                              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest italic">Vendedor</p>
-                              <p className="text-[11px] font-bold text-slate-700 truncate">{task.sellerName}</p>
-                            </div>
+                          {/* Badges: Prazo / Vendedor / Comentários */}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {/* Etiqueta Vendedor */}
+                            {task.sellerName && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-semibold border border-slate-200/80">
+                                <span>👤</span>
+                                <span className="truncate max-w-[85px]">{task.sellerName}</span>
+                              </span>
+                            )}
+
+                            {/* Prazo & Sinalização em cores de Atrasado */}
+                            {task.deliveryDate ? (
+                              isOverdue ? (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-red-100 text-red-700 text-[10px] font-bold border border-red-200">
+                                  <span className="animate-pulse">⚠️</span>
+                                  <span>{formatDate(task.deliveryDate)} (Atrasado)</span>
+                                </span>
+                              ) : isToday ? (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold border border-amber-200">
+                                  <span>📅</span>
+                                  <span>Hoje ({formatDate(task.deliveryDate)})</span>
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-medium border border-slate-200/80">
+                                  <span>📅</span>
+                                  <span>{formatDate(task.deliveryDate)}</span>
+                                </span>
+                              )
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-50 text-slate-400 text-[10px] font-medium border border-slate-200/60">
+                                <span>📅</span>
+                                <span>Sem prazo</span>
+                              </span>
+                            )}
+
+                            {/* Existência de Comentário */}
+                            {notesCount > 0 && (
+                              <span 
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setObsModal(task);
+                                }}
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sky-50 text-sky-700 hover:bg-sky-100 text-[10px] font-bold border border-sky-200 transition-colors"
+                                title="Ver/Adicionar Observações"
+                              >
+                                <span>💬</span>
+                                <span>{notesCount}</span>
+                              </span>
+                            )}
                           </div>
 
-                          <div className="pt-3 border-t border-slate-50 flex items-center justify-between gap-2">
-                            <div className="flex flex-col">
-                              <p className="text-sm font-black text-slate-900 tracking-tighter">
-                                {formatCurrency(task.totalValue)}
-                              </p>
-                            </div>
-                            
-                            <div className="flex items-center gap-2">
+                          {/* Valor e Setas de enviar para frente ou para trás */}
+                          <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 mt-0.5">
+                            <span className="text-xs font-black text-slate-900 tracking-tight">
+                              {formatCurrency(task.totalValue)}
+                            </span>
+
+                            <div className="flex items-center gap-1">
                               {config.prev && (
                                 <button
-                                  onClick={() => handleRegressStatus(task)}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleRegressStatus(task);
+                                  }}
                                   title={`Voltar para ${config.prevLabel}`}
-                                  className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-all active:scale-95"
+                                  className="p-1 px-2 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black transition-all active:scale-90 border border-slate-200/80 flex items-center justify-center"
                                 >
-                                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-                                  </svg>
+                                  ←
                                 </button>
                               )}
                               {config.next && (
                                 <button
-                                  onClick={() => handleAdvanceStatus(task)}
-                                  className="bg-slate-900 text-white px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest hover:bg-slate-800 transition-all flex items-center gap-2 active:scale-95"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleAdvanceStatus(task);
+                                  }}
+                                  title={`Avançar para ${config.nextLabel}`}
+                                  className="p-1 px-2.5 rounded bg-slate-900 hover:bg-slate-800 text-white text-xs font-black transition-all active:scale-90 flex items-center gap-1"
                                 >
-                                  → {config.nextLabel}
+                                  <span>→</span>
                                 </button>
                               )}
                             </div>
                           </div>
-
-                          {/* BOTÕES DE AÇÕES COMPACTOS */}
-                          <div className="grid grid-cols-2 gap-1.5 mt-3">
-                            {/* OS de Corte */}
-                            {task.status === ProductionStatus.CUTTING && (
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setOsJob({ task, type: 'corte' });
-                                }}
-                                className="col-span-2 bg-blue-50 text-blue-700 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest hover:bg-blue-100 transition-all border border-blue-100 flex items-center justify-center gap-1.5 active:scale-95 shadow-xs"
-                              >
-                                🪨 OS de Corte
-                              </button>
-                            )}
-
-                            {/* OS de Acabamento */}
-                            {task.status === ProductionStatus.PRODUCTION && (
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setOsJob({ task, type: 'acabamento' });
-                                }}
-                                className="col-span-2 bg-amber-50 text-amber-700 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest hover:bg-amber-100 transition-all border border-amber-100 flex items-center justify-center gap-1.5 active:scale-95 shadow-xs"
-                              >
-                                ⚙️ OS de Acabamento
-                              </button>
-                            )}
-
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setObsModal(task);
-                              }}
-                              className="bg-slate-50 text-slate-500 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest hover:bg-slate-100 transition-all border border-slate-100 flex items-center justify-center gap-1.5 active:scale-95"
-                            >
-                              💬 Obs
-                            </button>
-
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleViewQuote(task);
-                              }}
-                              className="bg-slate-100 text-slate-700 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest hover:bg-slate-200 transition-all border border-slate-200 flex items-center justify-center gap-1.5 active:scale-95 shadow-xs"
-                            >
-                              📄 Orçamento
-                            </button>
-
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setReceiptTask(task);
-                              }}
-                              className={`${
-                                task.status === ProductionStatus.CLOSED_SALE && !task.quoteId.startsWith('import-') && quotes.find(q => q.id === task.quoteId)
-                                  ? 'col-span-1'
-                                  : 'col-span-2'
-                              } bg-sky-50 text-sky-700 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest hover:bg-sky-100 transition-all border border-sky-105 flex items-center justify-center gap-1.5 active:scale-95 shadow-xs`}
-                            >
-                              🧾 Recibo
-                            </button>
-
-                            {task.status === ProductionStatus.CLOSED_SALE && !task.quoteId.startsWith('import-') && quotes.find(q => q.id === task.quoteId) && (
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleReturnToQuote(task);
-                                }}
-                                className="bg-red-50 text-red-700 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest hover:bg-red-100 transition-all border border-red-200 flex items-center justify-center gap-1.5 active:scale-95 shadow-sm"
-                              >
-                                ↩️ Retornar
-                              </button>
-                            )}
-                          </div>
                         </div>
+                      );
+                    })}
+                    {columnTasks.length === 0 && (
+                      <div className="border-2 border-dashed border-slate-200 rounded-xl h-24 flex items-center justify-center bg-white/40">
+                        <p className="text-[10px] font-black text-slate-300 uppercase tracking-widest italic">Sem jobs</p>
                       </div>
-                    );
-                  })}
-                  {columnTasks.length === 0 && (
-                    <div className="border-2 border-dashed border-slate-200 rounded-2xl h-32 flex items-center justify-center">
-                      <p className="text-[10px] font-black text-slate-300 uppercase tracking-widest italic">Sem jobs</p>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
         </div>
       ) : activeTab === 'calendar' ? (
         renderCalendar()
-      ) : (
+      ) : activeTab === 'list' ? (
         renderList()
+      ) : (
+        renderArchivedTab()
       )}
 
-      {/* TASK DETAIL MODAL (FROM CALENDAR) */}
+      {/* MODAL DE DETALHES E AÇÕES DO CARD (TRELLO CARD MODAL) */}
       {selectedTask && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300">
-            <div className="p-8 space-y-6">
-              <div className="flex justify-between items-start">
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-[110] flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200 my-auto border border-slate-100">
+            <div className="p-5 sm:p-6 space-y-5">
+              {/* Header do Modal */}
+              <div className="flex justify-between items-start gap-3">
                 <div className="space-y-1">
-                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">Job Detalhes</p>
-                  <h3 className="text-2xl font-black text-slate-900 uppercase tracking-tight italic">{selectedTask.clientName}</h3>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic"># Orçamento: {selectedTask.quoteId}</span>
+                    <div className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider border ${STATUS_CONFIG[selectedTask.status].border} ${STATUS_CONFIG[selectedTask.status].color} ${STATUS_CONFIG[selectedTask.status].text}`}>
+                      {STATUS_CONFIG[selectedTask.status].label}
+                    </div>
+                  </div>
+                  <h3 className="text-xl sm:text-2xl font-black text-slate-900 uppercase tracking-tight italic">{selectedTask.clientName}</h3>
                 </div>
-                <button onClick={() => setSelectedTask(null)} className="p-2 hover:bg-slate-100 rounded-xl transition-all">
-                  <svg className="w-6 h-6 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                <button 
+                  onClick={() => setSelectedTask(null)} 
+                  className="p-2 hover:bg-slate-100 rounded-xl transition-all text-slate-400 hover:text-slate-600"
+                >
+                  <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-6">
-                <div className="space-y-1">
-                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">Status Atual</p>
-                  <div className={`inline-flex px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border ${STATUS_CONFIG[selectedTask.status].border} ${STATUS_CONFIG[selectedTask.status].color} ${STATUS_CONFIG[selectedTask.status].text}`}>
-                    {STATUS_CONFIG[selectedTask.status].label}
+              {/* Grid de Informações */}
+              <div className="grid grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
+                <div>
+                  <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider italic">Valor Total</p>
+                  <p className="text-base font-black text-slate-900 tracking-tight">{formatCurrency(selectedTask.totalValue)}</p>
+                </div>
+                <div>
+                  <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider italic">Vendedor</p>
+                  <p className="text-sm font-bold text-slate-800 truncate">{selectedTask.sellerName || 'N/A'}</p>
+                </div>
+                <div>
+                  <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider italic">Data de Entrega</p>
+                  <p className="text-sm font-bold text-slate-800">{formatDate(selectedTask.deliveryDate)}</p>
+                </div>
+                <div>
+                  <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider italic">Observações</p>
+                  <p className="text-sm font-bold text-slate-800">{parseNotes(selectedTask.notes).length} comentários</p>
+                </div>
+                {selectedTask.dataArquivamento && (
+                  <div className="col-span-2 pt-2 border-t border-slate-200/60">
+                    <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider italic">Data do Arquivamento</p>
+                    <p className="text-xs font-bold text-slate-800">{formatDate(selectedTask.dataArquivamento)}</p>
                   </div>
-                </div>
-                <div className="space-y-1">
-                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">Valor Total</p>
-                  <p className="text-lg font-black text-slate-900 tracking-tighter">{formatCurrency(selectedTask.totalValue)}</p>
-                </div>
-                <div className="space-y-1">
-                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">Data de Entrega</p>
-                  <p className="text-sm font-bold text-slate-700">{formatDate(selectedTask.deliveryDate)}</p>
-                </div>
-                <div className="space-y-1">
-                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">Vendedor</p>
-                  <p className="text-sm font-bold text-slate-700">{selectedTask.sellerName}</p>
+                )}
+              </div>
+
+              {/* Botões de Ações do Card */}
+              <div className="space-y-2">
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">Ações do Job</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {/* OS de Corte */}
+                  {selectedTask.status === ProductionStatus.CUTTING && (
+                    <button
+                      onClick={() => {
+                        const task = selectedTask;
+                        setSelectedTask(null);
+                        setOsJob({ task, type: 'corte' });
+                      }}
+                      className="col-span-2 bg-blue-50 text-blue-700 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider hover:bg-blue-100 transition-all border border-blue-200 flex items-center justify-center gap-2 active:scale-98 shadow-2xs"
+                    >
+                      🪨 Emitir OS de Corte
+                    </button>
+                  )}
+
+                  {/* OS de Acabamento */}
+                  {selectedTask.status === ProductionStatus.PRODUCTION && (
+                    <button
+                      onClick={() => {
+                        const task = selectedTask;
+                        setSelectedTask(null);
+                        setOsJob({ task, type: 'acabamento' });
+                      }}
+                      className="col-span-2 bg-amber-50 text-amber-700 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider hover:bg-amber-100 transition-all border border-amber-200 flex items-center justify-center gap-2 active:scale-98 shadow-2xs"
+                    >
+                      ⚙️ Emitir OS de Acabamento
+                    </button>
+                  )}
+
+                  <button
+                    onClick={() => {
+                      const task = selectedTask;
+                      setSelectedTask(null);
+                      setObsModal(task);
+                    }}
+                    className="bg-slate-100 text-slate-700 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-slate-200 transition-all border border-slate-200 flex items-center justify-center gap-2 active:scale-98"
+                  >
+                    💬 Observações ({parseNotes(selectedTask.notes).length})
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      handleViewQuote(selectedTask);
+                    }}
+                    className="bg-slate-100 text-slate-700 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-slate-200 transition-all border border-slate-200 flex items-center justify-center gap-2 active:scale-98"
+                  >
+                    📄 Ver Orçamento
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      const task = selectedTask;
+                      setSelectedTask(null);
+                      handleOpenPieceMemory(task);
+                    }}
+                    className="col-span-2 bg-slate-900 text-white py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-slate-800 transition-all flex items-center justify-center gap-2 active:scale-98 shadow-2xs"
+                  >
+                    📐 Memória das Peças (Pedido / Corte)
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      const task = selectedTask;
+                      setSelectedTask(null);
+                      setReceiptTask(task);
+                    }}
+                    className="bg-sky-50 text-sky-700 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-sky-100 transition-all border border-sky-200 flex items-center justify-center gap-2 active:scale-98"
+                  >
+                    🧾 Emitir Recibo
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      const task = selectedTask;
+                      setSelectedTask(null);
+                      handleEditTask(task);
+                    }}
+                    className="bg-slate-100 text-slate-700 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-slate-200 transition-all border border-slate-200 flex items-center justify-center gap-2 active:scale-98"
+                  >
+                    ✏️ Editar Card
+                  </button>
+
+                  {selectedTask.status === ProductionStatus.CLOSED_SALE && !selectedTask.quoteId.startsWith('import-') && quotes.find(q => q.id === selectedTask.quoteId) && (
+                    <button
+                      onClick={() => {
+                        const task = selectedTask;
+                        setSelectedTask(null);
+                        handleReturnToQuote(task);
+                      }}
+                      className="col-span-2 bg-red-50 text-red-700 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-red-100 transition-all border border-red-200 flex items-center justify-center gap-2 active:scale-98"
+                    >
+                      ↩️ Retornar para Orçamento
+                    </button>
+                  )}
+
+                  {selectedTask.status === ProductionStatus.DELIVERED && (
+                    <button
+                      onClick={() => {
+                        const task = selectedTask;
+                        setSelectedTask(null);
+                        handleArchiveTask(task);
+                      }}
+                      className="col-span-2 bg-slate-900 text-white py-3 rounded-xl text-xs font-black uppercase tracking-wider hover:bg-slate-800 transition-all flex items-center justify-center gap-2 active:scale-98 shadow-md"
+                    >
+                      📦 Arquivar Job
+                    </button>
+                  )}
+
+                  {selectedTask.status === ProductionStatus.ARCHIVED && (
+                    <button
+                      onClick={() => {
+                        const task = selectedTask;
+                        setSelectedTask(null);
+                        handleUnarchiveTask(task);
+                      }}
+                      className="col-span-2 bg-emerald-50 text-emerald-700 py-3 rounded-xl text-xs font-black uppercase tracking-wider hover:bg-emerald-100 transition-all border border-emerald-200 flex items-center justify-center gap-2 active:scale-98"
+                    >
+                      ↩️ Desarquivar Job
+                    </button>
+                  )}
                 </div>
               </div>
 
-              <div className="pt-6 border-t border-slate-100 flex gap-3">
+              {/* Avançar / Voltar de Estágio */}
+              <div className="pt-3 border-t border-slate-100 flex items-center gap-2">
                 {STATUS_CONFIG[selectedTask.status].prev && (
                   <button
                     onClick={() => {
                       handleRegressStatus(selectedTask);
                       setSelectedTask(null);
                     }}
-                    className="px-6 py-4 rounded-2xl font-black text-xs uppercase tracking-widest text-slate-500 bg-slate-100 hover:bg-slate-200 transition-all"
+                    className="flex-1 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider text-slate-600 bg-slate-100 hover:bg-slate-200 transition-all active:scale-98"
                   >
                     ← {STATUS_CONFIG[selectedTask.status].prevLabel}
                   </button>
                 )}
-                <button
-                  onClick={() => setSelectedTask(null)}
-                  className="flex-1 px-6 py-4 rounded-2xl font-black text-xs uppercase tracking-widest text-slate-500 bg-slate-100 hover:bg-slate-200 transition-all"
-                >
-                  Fechar
-                </button>
+
                 {STATUS_CONFIG[selectedTask.status].next && (
                   <button
                     onClick={() => {
                       handleAdvanceStatus(selectedTask);
                       setSelectedTask(null);
                     }}
-                    className="flex-1 px-6 py-4 rounded-2xl font-black text-xs uppercase tracking-widest text-white bg-slate-900 hover:bg-slate-800 border-b-4 border-slate-950 active:scale-95 transition-all"
+                    className="flex-1 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider text-white bg-slate-900 hover:bg-slate-800 transition-all active:scale-98 shadow-md"
                   >
-                    Avançar para {STATUS_CONFIG[selectedTask.status].nextLabel}
+                    {STATUS_CONFIG[selectedTask.status].nextLabel} →
                   </button>
                 )}
               </div>
@@ -1892,7 +2315,17 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
       {viewingQuote && (
         <div className="fixed inset-0 bg-slate-950/95 backdrop-blur-sm z-[300] overflow-y-auto no-scrollbar">
           <div className="max-w-[1200px] mx-auto min-h-screen p-4 sm:p-8">
-             <div className="flex justify-end gap-3 mb-4 sticky top-4 z-[310]">
+             <div className="flex justify-end flex-wrap gap-3 mb-4 sticky top-4 z-[310]">
+                <button
+                  onClick={() => {
+                    const linkedTask = tasks.find(t => t.quoteId === viewingQuote.id);
+                    setPieceMemoryJob({ task: linkedTask, quote: viewingQuote });
+                  }}
+                  className="bg-slate-900 hover:bg-slate-800 text-white px-5 py-2.5 rounded-full text-xs font-black uppercase tracking-widest transition-all shadow-lg border border-white/15 flex items-center gap-2 active:scale-95"
+                  title="Abrir Memória de Cálculo e Construção das Peças"
+                >
+                  📐 Memória das Peças
+                </button>
                 <button 
                   onClick={() => setPrintingProposal(viewingQuote)}
                   className="bg-emerald-600 hover:bg-emerald-500 text-white px-5 py-2.5 rounded-full text-xs font-black uppercase tracking-widest transition-all shadow-lg flex items-center gap-2 active:scale-95"
@@ -2037,6 +2470,25 @@ const CentroProducao: React.FC<CentroProducaoProps> = ({ user, companyData }) =>
           seller={users.find(u => u.id === printingProposal.sellerId)}
           pricing={printingProposal.pricingDetails}
           onClose={() => setPrintingProposal(null)}
+        />
+      )}
+
+      {/* PIECE CALCULATION MEMORY & CONSTRUCTION SHEET MODAL */}
+      {pieceMemoryJob && (
+        <PieceMemoryModal
+          quote={pieceMemoryJob.quote}
+          materials={materials}
+          clientName={
+            pieceMemoryJob.task?.clientName ||
+            clients.find(c => c.id === pieceMemoryJob.quote.clientId)?.name
+          }
+          sellerName={
+            pieceMemoryJob.task?.sellerName ||
+            users.find(u => u.id === pieceMemoryJob.quote.sellerId)?.name
+          }
+          deliveryDate={pieceMemoryJob.task?.deliveryDate || pieceMemoryJob.quote.deliveryDate}
+          companyData={companyData}
+          onClose={() => setPieceMemoryJob(null)}
         />
       )}
     </div>

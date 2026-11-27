@@ -14,6 +14,8 @@ import FinanceiroManager from './components/FinanceiroManager';
 import CentroProducao from './components/CentroProducao';
 import DREGerencial from './components/DREGerencial';
 import DashboardFinanceiro from './components/DashboardFinanceiro';
+import DashboardComercial from './components/DashboardComercial';
+import DashboardProducao from './components/DashboardProducao';
 import Login from './components/Login';
 import { DataService, STORAGE_KEYS, auth } from './services/dataService';
 import { User, UserRole, PayableAccount, ReceivableAccount, ChartOfAccount, BankAccount } from './types';
@@ -79,8 +81,29 @@ const App: React.FC = () => {
     let cancelled = false;
     setProfileError(null);
     const loadProfile = async () => {
-      const users = await DataService.getCollection<User>(STORAGE_KEYS.USERS);
-      const profile = users.find(u => u.email?.toLowerCase() === firebaseUser.email?.toLowerCase());
+      let users = await DataService.getCollection<User>(STORAGE_KEYS.USERS);
+      let profile = users.find(u => u.email?.trim().toLowerCase() === firebaseUser.email?.trim().toLowerCase());
+
+      if (!profile && firebaseUser.email) {
+        // Se a base de usuários estiver vazia ou o usuário for o proprietário/primeiro usuário, cadastra como ADMIN
+        if (users.length === 0 || firebaseUser.email.trim().toLowerCase() === 'prsporto30@gmail.com') {
+          const autoAdmin: User = {
+            id: firebaseUser.uid || `user_${Date.now()}`,
+            name: firebaseUser.displayName || firebaseUser.email.split('@')[0].toUpperCase(),
+            email: firebaseUser.email,
+            role: UserRole.ADMIN,
+            commissionRate: 0,
+            status: 'active'
+          };
+          try {
+            await DataService.syncItem(STORAGE_KEYS.USERS, autoAdmin);
+            profile = autoAdmin;
+          } catch (e) {
+            console.error("Erro ao auto-cadastrar usuário administrador:", e);
+          }
+        }
+      }
+
       if (cancelled) return;
       if (!profile) {
         setProfileError(`Login realizado, mas não há cadastro de usuário para ${firebaseUser.email}. Peça a um administrador para cadastrá-lo em Parâmetros Globais.`);
@@ -107,33 +130,29 @@ const App: React.FC = () => {
     return !allowedRoles || (!!currentUser && allowedRoles.includes(currentUser.role));
   };
 
-  // Se o papel do usuário não permite a view atual (ex.: após login ou troca de conta), volta para a tela padrão.
+  // Se o papel do usuário não permitir o acesso à view atual, redireciona para a tela inicial
   useEffect(() => {
     if (currentUser && !canAccessView(currentView)) {
       setCurrentView('quotes');
     }
   }, [currentUser, currentView]);
 
-  // Efeito para atualizar o ícone do sistema e dados da empresa dinamicamente.
-  // Só busca depois de autenticado (mesmo padrão do efeito de perfil acima) — antes
-  // disso firestore.rules bloqueia a leitura (request.auth != null) e a tela de
-  // login não usa companyData em nada.
+  // Efeito para atualizar o ícone do sistema e dados da empresa dinamicamente
   useEffect(() => {
-    if (!firebaseUser) return;
     const initializeApp = async () => {
       try {
         const data = await DataService.getDoc<any>(STORAGE_KEYS.COMPANY, 'default', null);
         if (data) {
           setCompanyData(data);
-
+          
           if (data.logo) {
             const favIcon = document.getElementById('dynamic-favicon') as HTMLLinkElement;
             const appleIcon = document.getElementById('dynamic-apple-icon') as HTMLLinkElement;
-
+            
             if (favIcon) favIcon.href = data.logo;
             if (appleIcon) appleIcon.href = data.logo;
           }
-
+          
           console.log("Dados da empresa Granix atualizados via Cloud.");
         }
       } catch (err) {
@@ -141,7 +160,7 @@ const App: React.FC = () => {
       }
     };
     initializeApp();
-  }, [firebaseUser]);
+  }, []);
 
   useEffect(() => {
     if (currentView === 'dre' && !dreDataLoaded) {
@@ -214,9 +233,7 @@ const App: React.FC = () => {
     { id: 'agenda', label: 'Agenda de Produção', group: 'OPERACIONAL', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 00-2 2z' },
     { id: 'logistica', label: 'Romaneios e Entregas', group: 'OPERACIONAL', icon: 'M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0zM13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0' },
     
-    // FINANCEIRO
-    { id: 'finance', label: 'Gestão Financeira', group: 'FINANCEIRO', icon: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z' },
-    { id: 'finance_config', label: 'Configurações Financeiras', group: 'FINANCEIRO', icon: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z M15 12a3 3 0 11-6 0 3 3 0 016 0z' },
+    // Módulo Financeiro ocultado conforme solicitado (preservado no código)
     
     // CADASTROS TÉCNICOS
     { id: 'entities', label: 'Clientes e Vendedores', group: 'CADASTROS TÉCNICOS', icon: 'M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z' },
@@ -235,18 +252,6 @@ const App: React.FC = () => {
       label: 'Dashboard de Produção',
       group: 'GESTÃO (RESTRITO)',
       icon: 'M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10'
-    },
-    {
-      id: 'dashboard_financeiro',
-      label: 'Dashboard Financeiro',
-      group: 'GESTÃO (RESTRITO)',
-      icon: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z'
-    },
-    {
-      id: 'dre',
-      label: 'DRE Gerencial',
-      group: 'GESTÃO (RESTRITO)',
-      icon: 'M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'
     },
     { id: 'reports_center', label: 'Centro de Relatórios', group: 'GESTÃO (RESTRITO)', icon: 'M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' }
   ];
@@ -282,12 +287,46 @@ const App: React.FC = () => {
     );
   }
 
+  const isExpanded = !isSidebarCollapsed || isMobileMenuOpen;
+
   return (
     <div className="flex h-screen bg-slate-50 font-sans text-slate-900 overflow-hidden">
-      {/* MOBILE TRIGGER */}
+      {/* HEADER SUPERIOR RESPONSIVO (MOBILE E TABLET) */}
+      <header className="lg:hidden fixed top-0 left-0 right-0 z-[70] bg-slate-950 text-white border-b border-slate-800 px-4 py-3 flex items-center justify-between shadow-lg">
+        <div className="flex items-center space-x-3">
+          <button 
+            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+            className="flex items-center space-x-2 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white px-3.5 py-2 rounded-xl font-bold shadow-md transition-all border border-emerald-500/30"
+            title="Abrir/Fechar Menu"
+          >
+            <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d={isMobileMenuOpen ? "M6 18L18 6M6 6l12 12" : "M4 6h16M4 12h16M4 18h16"} />
+            </svg>
+            <span className="text-xs uppercase tracking-wider font-extrabold">
+              {isMobileMenuOpen ? 'Fechar' : 'Menu'}
+            </span>
+          </button>
+          
+          <div className="flex items-center space-x-2">
+            <div className="w-7 h-7 bg-emerald-600 rounded-lg flex items-center justify-center shadow">
+              <svg className="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" /></svg>
+            </div>
+            <span className="text-sm font-black tracking-tight uppercase">GRA<span className="text-emerald-500">NIX</span></span>
+          </div>
+        </div>
+
+        <div className="text-right truncate max-w-[150px] sm:max-w-xs">
+          <span className="text-xs font-black text-slate-200 uppercase tracking-tight block truncate">
+            {navItems.find(i => i.id === currentView)?.label}
+          </span>
+        </div>
+      </header>
+
+      {/* BOTAO FLUTUANTE RESPONSIVO NO RODAPE (MOBILE/TABLET) */}
       <button 
         onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-        className="lg:hidden fixed bottom-8 right-8 z-[100] bg-slate-950 text-white p-5 rounded-full shadow-[0_15px_30px_rgba(0,0,0,0.4)] border border-slate-800"
+        className="lg:hidden fixed bottom-6 right-6 z-[100] bg-emerald-600 hover:bg-emerald-500 text-white p-4 rounded-full shadow-[0_10px_25px_rgba(16,185,129,0.4)] border border-emerald-400/30 active:scale-95 transition-all"
+        title="Alternar Menu"
       >
         <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d={isMobileMenuOpen ? "M6 18L18 6M6 6l12 12" : "M4 6h16M4 12h16M4 18h16"} />
@@ -299,16 +338,16 @@ const App: React.FC = () => {
         onMouseEnter={() => setIsSidebarCollapsed(false)}
         onMouseLeave={() => setIsSidebarCollapsed(true)}
         className={`
-        fixed inset-y-0 left-0 z-[90] bg-slate-950 flex flex-col border-r border-slate-800 transition-all duration-300 ease-in-out w-64 lg:translate-x-0
-        ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}
+        fixed inset-y-0 left-0 z-[90] bg-slate-950 flex flex-col border-r border-slate-800 transition-all duration-300 ease-in-out lg:translate-x-0
+        ${isMobileMenuOpen ? 'translate-x-0 w-72 sm:w-80' : '-translate-x-full w-72'}
         ${isSidebarCollapsed ? 'lg:w-20' : 'lg:w-64 lg:shadow-2xl'}
       `}>
-        <div className={`transition-all duration-300 ${isSidebarCollapsed ? 'p-4' : 'p-5'} border-b border-slate-800`}>
+        <div className={`transition-all duration-300 ${isExpanded ? 'p-5' : 'p-4'} border-b border-slate-800 flex items-center justify-between`}>
           <div className="flex items-center space-x-3 overflow-hidden">
             <div className="w-8 h-8 bg-emerald-600 rounded-lg flex items-center justify-center shadow-lg shrink-0">
               <svg className="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" /></svg>
             </div>
-            {!isSidebarCollapsed && (
+            {isExpanded && (
               <div className="animate-in fade-in duration-300">
                 <h1 className="text-white text-lg font-bold tracking-tight uppercase leading-none">
                   GRA<span className="text-emerald-500">NIX</span>
@@ -316,21 +355,31 @@ const App: React.FC = () => {
               </div>
             )}
           </div>
+          {isMobileMenuOpen && (
+            <button
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="lg:hidden p-1.5 rounded-lg bg-slate-900 text-slate-400 hover:text-white hover:bg-slate-800 transition-all border border-slate-800"
+              title="Fechar menu"
+            >
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          )}
         </div>
 
-        <nav className={`flex-1 ${isSidebarCollapsed ? 'p-2' : 'p-3'} space-y-1 overflow-y-auto no-scrollbar`}>
+        <nav className={`flex-1 ${isExpanded ? 'p-3' : 'p-2'} space-y-1 overflow-y-auto no-scrollbar`}>
           {['COMERCIAL', 'OPERACIONAL', 'FINANCEIRO', 'CADASTROS TÉCNICOS', 'GESTÃO (RESTRITO)'].map((groupName) => {
             const itemsInGroup = navItems.filter(item => item.group === groupName && canAccessView(item.id));
             if (itemsInGroup.length === 0) return null;
 
             return (
               <div key={groupName} className="mb-4 last:mb-0">
-                {!isSidebarCollapsed && (
+                {isExpanded ? (
                   <p className="text-[10px] text-slate-500 font-bold mb-2 mt-4 px-4 uppercase tracking-widest">
                     {groupName}
                   </p>
-                )}
-                {isSidebarCollapsed && (
+                ) : (
                   <div className="h-px bg-slate-800 my-4 mx-2 opacity-50" />
                 )}
                 <div className="space-y-1">
@@ -341,23 +390,23 @@ const App: React.FC = () => {
                         setCurrentView(item.id as any);
                         setIsMobileMenuOpen(false);
                       }}
-                      title={isSidebarCollapsed ? item.label : ''}
+                      title={!isExpanded ? item.label : ''}
                       className={`
                         w-full text-left flex items-center group relative transition-all duration-200
-                        ${isSidebarCollapsed ? 'justify-center py-2.5 rounded-lg' : 'px-3 py-2.5 rounded-lg'}
+                        ${!isExpanded ? 'justify-center py-2.5 rounded-lg' : 'px-3 py-2.5 rounded-lg'}
                         ${currentView === item.id 
                           ? 'bg-emerald-600/10 text-emerald-400 border border-emerald-600/20' 
                           : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'}
                       `}
                     >
-                      <svg className={`w-5 h-5 transition-transform group-hover:scale-105 shrink-0 ${isSidebarCollapsed ? '' : 'mr-3'} ${currentView === item.id ? 'text-emerald-500' : 'text-slate-500'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <svg className={`w-5 h-5 transition-transform group-hover:scale-105 shrink-0 ${!isExpanded ? '' : 'mr-3'} ${currentView === item.id ? 'text-emerald-500' : 'text-slate-500'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={item.icon} />
                       </svg>
-                      {!isSidebarCollapsed && (
+                      {isExpanded && (
                         <span className="font-semibold text-[11px] uppercase tracking-wider">{item.label}</span>
                       )}
                       {currentView === item.id && (
-                        <div className={`absolute left-0 bg-emerald-500 rounded-r-full ${isSidebarCollapsed ? 'w-1 h-6' : 'w-1 h-5'}`}></div>
+                        <div className={`absolute left-0 bg-emerald-500 rounded-r-full ${!isExpanded ? 'w-1 h-6' : 'w-1 h-5'}`}></div>
                       )}
                     </button>
                   ))}
@@ -367,12 +416,12 @@ const App: React.FC = () => {
           })}
         </nav>
 
-        <div className={`${isSidebarCollapsed ? 'p-2' : 'p-3'} border-t border-slate-800 bg-slate-950/40`}>
-          <div className={`flex items-center bg-slate-900 rounded-lg border border-slate-800 ${isSidebarCollapsed ? 'p-1.5 justify-center' : 'p-2.5 space-x-3'}`}>
+        <div className={`${isExpanded ? 'p-3' : 'p-2'} border-t border-slate-800 bg-slate-950/40`}>
+          <div className={`flex items-center bg-slate-900 rounded-lg border border-slate-800 ${!isExpanded ? 'p-1.5 justify-center' : 'p-2.5 space-x-3'}`}>
             <div className="w-8 h-8 bg-slate-800 rounded flex items-center justify-center font-bold text-xs text-emerald-400 border border-slate-700 shrink-0">
               {currentUser.name.slice(0, 2).toUpperCase()}
             </div>
-            {!isSidebarCollapsed && (
+            {isExpanded && (
               <div className="overflow-hidden animate-in fade-in duration-300 flex-1 min-w-0">
                 <p className="text-[11px] font-bold text-white uppercase tracking-tight truncate">{currentUser.name}</p>
                 <p className="text-[9px] font-medium text-slate-500 uppercase tracking-wider">
@@ -400,7 +449,7 @@ const App: React.FC = () => {
       )}
 
       {/* MAIN CONTENT */}
-      <main className="flex-1 overflow-y-auto bg-slate-50 p-4 lg:p-8 lg:ml-20">
+      <main className="flex-1 overflow-y-auto bg-slate-50 pt-20 lg:pt-8 p-4 lg:p-8 lg:ml-20">
         <div className="max-w-full mx-auto">
           <div className="mb-8 flex justify-between items-center">
              <div className="hidden lg:block text-left">
@@ -436,25 +485,9 @@ const App: React.FC = () => {
             {currentView === 'entities' && <UserManagement user={currentUser} />}
             {currentView === 'technical' && <DatabaseSchemaDoc />}
             {currentView === 'admin' && <AdminSettings user={currentUser} />}
-            {currentView === 'dashboard_comercial' && (
-              <div className="p-8 text-center text-slate-400">
-                <div className="text-5xl mb-4">📊</div>
-                <h3 className="font-bold text-xl">
-                  Dashboard Comercial
-                </h3>
-                <p className="text-sm mt-2">Em construção</p>
-              </div>
-            )}
+            {currentView === 'dashboard_comercial' && <DashboardComercial />}
             
-            {currentView === 'dashboard_producao' && (
-              <div className="p-8 text-center text-slate-400">
-                <div className="text-5xl mb-4">🏭</div>
-                <h3 className="font-bold text-xl">
-                  Dashboard de Produção
-                </h3>
-                <p className="text-sm mt-2">Em construção</p>
-              </div>
-            )}
+            {currentView === 'dashboard_producao' && <DashboardProducao />}
             
             {currentView === 'dashboard_financeiro' && (
               <div className="p-6">

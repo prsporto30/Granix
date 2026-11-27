@@ -1,6 +1,6 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { User, UserRole, QuoteStatus, Client, Quote, Material, Architect, RegistryItem, ProductionStatus, ProductionTask } from '../types';
+import { User, UserRole, QuoteStatus, Client, Quote, Material, Architect, RegistryItem, ProductionStatus, ProductionTask, isCopyQuote } from '../types';
 import { calculateFinalPrice, PricingResult, getItemPricing, getFinishPricing, getServicePricing } from '../utils/finance';
 import { formatCurrency } from '../utils/currency';
 import { DataService, STORAGE_KEYS } from '../services/dataService';
@@ -115,7 +115,7 @@ const QuoteManager: React.FC<QuoteManagerProps> = ({ user, companyData, initialE
   // Estados de Filtro
   const [filterSellerId, setFilterSellerId] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
-  const [filterQuoteId, setFilterQuoteId] = useState('');
+  const [filterClientName, setFilterClientName] = useState('');
   const [filterStartDate, setFilterStartDate] = useState('');
   const [filterEndDate, setFilterEndDate] = useState('');
   const [filterMonth, setFilterMonth] = useState('');
@@ -232,7 +232,7 @@ const QuoteManager: React.FC<QuoteManagerProps> = ({ user, companyData, initialE
       setQuotes((q || []).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
       setMaterials(m);
       setRegistryItems(i);
-      setSellerRegistry((u || []).filter(user => user.role === UserRole.SELLER));
+      setSellerRegistry((u || []).filter(user => user.status !== 'inactive' && (user.role === UserRole.SELLER || (!user.role && user.role !== UserRole.ADMIN && user.role !== UserRole.FINANCE))));
       setFinanceConfig(f);
     } finally {
       setIsLoading(false);
@@ -290,7 +290,7 @@ const QuoteManager: React.FC<QuoteManagerProps> = ({ user, companyData, initialE
     { id: 'credit10', label: 'Crédito 10x', fee: (financeConfig.cardFees as any).credit10 || 12.0, installments: 10 },
   ], [financeConfig]);
 
-  const initialQuote: Quote = {
+  const getInitialQuote = (): Quote => ({
     id: 'ORC-' + Math.floor(1000 + Math.random() * 9000),
     clientId: '',
     architectId: '',
@@ -312,9 +312,9 @@ const QuoteManager: React.FC<QuoteManagerProps> = ({ user, companyData, initialE
       entryCardConfig: cardFeesTable[0],
       deliveryCardConfig: cardFeesTable[0]
     }
-  };
+  });
 
-  const [newQuote, setNewQuote] = useState<Quote>(initialQuote);
+  const [newQuote, setNewQuote] = useState<Quote>(getInitialQuote);
 
   const pricing: PricingResult = useMemo(() => {
     let matCost = 0, consCost = 0, labCost = 0;
@@ -387,12 +387,16 @@ const QuoteManager: React.FC<QuoteManagerProps> = ({ user, companyData, initialE
   };
 
   const handleDuplicateQuote = (q: Quote) => {
-    const newId = 'ORC-' + Math.floor(1000 + Math.random() * 9000);
+    const baseId = q.id.replace(/-COP\d*/g, '').replace(/\s*\(Cópia\)/g, '');
+    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
+    const newId = `${baseId}-COP${randomSuffix}`;
     const duplicatedQuote: Quote = {
       ...q,
       id: newId,
       status: QuoteStatus.DRAFT,
-      createdAt: new Date().toISOString()
+      createdAt: new Date().toISOString(),
+      isCopy: true,
+      originalQuoteId: q.originalQuoteId || q.id
     };
     
     setNewQuote(duplicatedQuote);
@@ -524,8 +528,9 @@ const QuoteManager: React.FC<QuoteManagerProps> = ({ user, companyData, initialE
       const diffDays = Math.floor(Math.abs(now.getTime() - ageReferenceDate.getTime()) / (1000 * 60 * 60 * 24));
       if (diffDays >= 30) return false;
       
-      // Filtro por Nr Código (ID)
-      if (filterQuoteId && !q.id.toLowerCase().includes(filterQuoteId.toLowerCase())) return false;
+      // Filtro por Cliente Final
+      const clientName = clients.find(c => c.id === q.clientId)?.name || "";
+      if (filterClientName && !clientName.toLowerCase().includes(filterClientName.toLowerCase())) return false;
       
       // Filtro por Vendedor
       if (filterSellerId && q.sellerId !== filterSellerId) return false;
@@ -556,7 +561,7 @@ const QuoteManager: React.FC<QuoteManagerProps> = ({ user, companyData, initialE
       
       return true;
     });
-  }, [quotes, filterQuoteId, filterSellerId, filterStatus, filterMonth, filterStartDate, filterEndDate]);
+  }, [quotes, filterClientName, filterSellerId, filterStatus, filterMonth, filterStartDate, filterEndDate]);
 
   return (
     <div className="relative space-y-10 min-h-[400px] text-left">
@@ -598,7 +603,7 @@ const QuoteManager: React.FC<QuoteManagerProps> = ({ user, companyData, initialE
             
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <button 
-                onClick={() => { setNewQuote(initialQuote); setClientSearch(''); setShowModal(true); setStep(1); }}
+                onClick={() => { setNewQuote(getInitialQuote()); setClientSearch(''); setShowModal(true); setStep(1); }}
                 className="bg-slate-800 text-white px-4 py-2 rounded text-xs font-semibold uppercase tracking-wider shadow-sm hover:bg-emerald-600 transition-colors"
               >
                 + Novo Orçamento
@@ -627,7 +632,7 @@ const QuoteManager: React.FC<QuoteManagerProps> = ({ user, companyData, initialE
               </div>
               {!isFiltersExpanded && (
                 <div className="flex gap-2">
-                  {filterQuoteId && <span className="bg-slate-100 px-2 py-0.5 rounded text-[10px] font-semibold text-slate-500 uppercase border border-slate-200">ID: {filterQuoteId}</span>}
+                  {filterClientName && <span className="bg-slate-100 px-2 py-0.5 rounded text-[10px] font-semibold text-slate-500 uppercase border border-slate-200">Cliente: {filterClientName}</span>}
                   {filterStatus !== 'ALL' && <span className="bg-slate-100 px-2 py-0.5 rounded text-[10px] font-semibold text-slate-500 uppercase border border-slate-200">{filterStatus}</span>}
                   {filterMonth && <span className="bg-slate-100 px-2 py-0.5 rounded text-[10px] font-semibold text-slate-500 uppercase border border-slate-200">{filterMonth}</span>}
                 </div>
@@ -637,15 +642,15 @@ const QuoteManager: React.FC<QuoteManagerProps> = ({ user, companyData, initialE
             {isFiltersExpanded && (
               <div className="px-6 pb-6 space-y-4 animate-in fade-in slide-in-from-top-2 duration-300">
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-                  {/* Filtro por Código */}
+                  {/* Filtro por Cliente */}
                   <div className="space-y-1">
-                    <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Nr Código</label>
+                    <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Cliente Final</label>
                     <input 
                       type="text" 
-                      placeholder="Ex: ORC-1234"
+                      placeholder="Buscar por cliente..."
                       className="w-full bg-white border border-slate-300 rounded px-3 py-2 text-xs font-medium outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all"
-                      value={filterQuoteId}
-                      onChange={e => setFilterQuoteId(e.target.value)}
+                      value={filterClientName}
+                      onChange={e => setFilterClientName(e.target.value)}
                     />
                   </div>
 
@@ -704,7 +709,7 @@ const QuoteManager: React.FC<QuoteManagerProps> = ({ user, companyData, initialE
                       onClick={() => {
                         setFilterSellerId('');
                         setFilterStatus('ALL');
-                        setFilterQuoteId('');
+                        setFilterClientName('');
                         setFilterStartDate('');
                         setFilterEndDate('');
                         setFilterMonth('');
@@ -770,7 +775,14 @@ const QuoteManager: React.FC<QuoteManagerProps> = ({ user, companyData, initialE
                     <tr key={q.id} className={`hover:bg-slate-50/80 transition-colors group ${isExpiring ? 'border-l-[4px] border-l-amber-500 bg-amber-50/30' : ''}`}>
                       <td className="px-5 py-3 text-slate-900 font-bold whitespace-nowrap">
                         <div className="flex flex-col gap-1">
-                          <span>{q.id}</span>
+                          <div className="flex items-center gap-1.5">
+                            <span>{q.id}</span>
+                            {isCopyQuote(q) && (
+                              <span className="px-1.5 py-0.5 bg-indigo-100 text-indigo-700 text-[8px] font-black uppercase tracking-wider rounded border border-indigo-200" title={`Cópia do orçamento original ${q.originalQuoteId || ''}`}>
+                                CÓPIA
+                              </span>
+                            )}
+                          </div>
                           <span className="text-[8px] text-slate-400 uppercase font-bold">{new Date(q.createdAt).toLocaleDateString()}</span>
                           {isExpiring && (
                             <span className="px-1.5 py-0.5 bg-amber-100 text-amber-700 text-[8px] font-black uppercase tracking-widest rounded shadow-sm w-fit border border-amber-200">
@@ -841,13 +853,18 @@ const QuoteManager: React.FC<QuoteManagerProps> = ({ user, companyData, initialE
                         </button>
                         <button 
                           onClick={(e) => { e.stopPropagation(); setReceiptQuote(q); }} 
-                          className="p-1.5 bg-sky-55 text-sky-700 rounded border border-sky-200 hover:bg-sky-100 transition-colors shadow-sm inline-flex items-center justify-center font-bold text-xs"
+                          className="p-1.5 bg-sky-50 text-sky-700 rounded border border-sky-200 hover:bg-sky-100 transition-colors shadow-sm inline-flex items-center justify-center font-bold text-xs"
                           title="Emitir Recibo de Pagamento"
                         >
                           📄
                         </button>
-                        <button onClick={(e) => { e.stopPropagation(); setSelectedQuoteForProposal(q); setShowProposal(true); }} className="p-1.5 bg-slate-800 text-white rounded hover:bg-slate-700 transition-colors shadow-sm inline-flex items-center justify-center">
+                        <button 
+                          onClick={(e) => { e.stopPropagation(); setSelectedQuoteForProposal(q); setShowProposal(true); }} 
+                          className="p-1.5 bg-emerald-700 text-white rounded hover:bg-emerald-800 transition-colors shadow-sm inline-flex items-center justify-center font-bold text-xs gap-1 px-2"
+                          title="Gerar Proposta A/B (MARMORIZE)"
+                        >
                           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 00-2 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                          <span>Proposta A/B</span>
                         </button>
                         <button 
                           onClick={(e) => { e.stopPropagation(); handleDeleteQuote(q); }} 
