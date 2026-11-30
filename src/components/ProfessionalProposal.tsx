@@ -4,6 +4,8 @@ import { PricingResult, getItemPricing, getFinishPricing, getServicePricing } fr
 import { formatCurrency } from '../utils/currency';
 import { toTitleCase } from '../utils/stringUtils';
 import { DataService, STORAGE_KEYS } from '../services/dataService';
+import { getProposalPrices, getProposalWhatsappPriceLines } from '../utils/proposalPrices';
+import ProposalPriceOptions from './ProposalPriceOptions';
 
 interface ProfessionalProposalProps {
   quote: Quote;
@@ -80,64 +82,8 @@ const ProfessionalProposal: React.FC<ProfessionalProposalProps> = ({
   );
   const commissionRate = activeArchitect?.commissionRate || 5;
 
-  const assemblyPrice = quote.assemblyPrice || 0;
   const productsTotal = quote.totalValue;
-  const manualDiscount = quote.manualDiscount || 0;
-  const totalBeforeDiscount = productsTotal + manualDiscount;
-  const hasDiscount = manualDiscount > 0.01 && totalBeforeDiscount > productsTotal;
-  const discountPercent = totalBeforeDiscount > 0 ? (manualDiscount / totalBeforeDiscount) * 100 : 0;
-
-  const rawEntryPercent = Number(quote.salesParams?.entryPercent ?? 50);
-
-  // Normalização e sanitização contra resíduos de ponto flutuante (ex: 99.99999999999999% ou 1.4210854715202004e-14%)
-  let entryPercent = Math.round(rawEntryPercent * 10) / 10;
-  if (rawEntryPercent >= 99.9 || Math.abs(rawEntryPercent - 100) < 0.1) {
-    entryPercent = 100;
-  } else if (rawEntryPercent <= 0.1) {
-    entryPercent = 0;
-  }
-
-  let deliveryPercent = entryPercent === 100 ? 0 : (entryPercent === 0 ? 100 : Math.round((100 - entryPercent) * 10) / 10);
-
-  const entryAmount = productsTotal * (entryPercent / 100);
-  const deliveryAmount = productsTotal * (deliveryPercent / 100);
-
-  // Pagamento dividido: apenas se for entrada parcial com saldo restante a pagar
-  const isSplitPayment = entryPercent > 0 && entryPercent < 100 && deliveryPercent > 0;
-  const isDeliveryOnly = entryPercent === 0 && deliveryPercent === 100;
-
-  const entryCard = quote.salesParams?.entryCardConfig;
-  const deliveryCard = quote.salesParams?.deliveryCardConfig;
-  const singlePaymentCard = isDeliveryOnly ? deliveryCard : entryCard;
-
-  const getSingleMethodLabel = (card?: { id: string; label: string; installments?: number }) => {
-    if (!card || card.id === 'pix') return 'À Vista / PIX';
-    if (card.id === 'debito') return 'Cartão de Débito';
-    if (card.installments && card.installments > 1) return `Cartão de Crédito (${card.installments}x)`;
-    if (card.id === 'credit1' || card.id.startsWith('credit')) return 'Cartão de Crédito (1x)';
-    return card.label || 'À Vista / PIX';
-  };
-
-  const formatPartMethod = (card: { id: string; label: string; installments?: number } | undefined, amount: number) => {
-    if (!card || card.id === 'pix') return 'PIX / Dinheiro';
-    if (card.id === 'debito') return 'Cartão de Débito';
-    if (card.installments && card.installments > 1) {
-      return `${card.installments}x de ${formatCurrency(amount / card.installments)} no Cartão`;
-    }
-    if (card.id === 'credit1' || card.id.startsWith('credit')) return 'Cartão de Crédito 1x';
-    return card.label || 'PIX / Dinheiro';
-  };
-
-  const singleInstallments = singlePaymentCard?.installments && singlePaymentCard.installments > 1
-    ? singlePaymentCard.installments
-    : 1;
-  const singleMethodTitle = isSplitPayment
-    ? (hasDiscount ? 'Condição de Pagamento (Com Desconto Especial)' : 'Condição de Pagamento')
-    : `Condição de Pagamento: ${isDeliveryOnly ? 'Na Entrega — ' : ''}${getSingleMethodLabel(singlePaymentCard)}${hasDiscount ? ' (Com Desconto Especial)' : ''}`;
-
-  const formatPercent = (val: number) => {
-    return Number.isInteger(val) ? val.toString() : val.toFixed(1);
-  };
+  const prices = getProposalPrices(quote);
 
   const rawQuoteCode = (quote.id || '').trim();
   const quoteCode = rawQuoteCode.toUpperCase().startsWith('ORC-')
@@ -286,21 +232,9 @@ const ProfessionalProposal: React.FC<ProfessionalProposalProps> = ({
     let text = '';
 
     if (activeDoc === 'commercial') {
-      const paymentLines = isSplitPayment
-        ? `   • Entrada (${formatPercent(entryPercent)}%): ${formatCurrency(entryAmount)} (${formatPartMethod(entryCard, entryAmount)})\n` +
-          `   • Saldo na Entrega (${formatPercent(deliveryPercent)}%): ${formatCurrency(deliveryAmount)} (${formatPartMethod(deliveryCard, deliveryAmount)})\n\n`
-        : (singleInstallments > 1
-          ? `   • Parcelamento: ${singleInstallments}x de ${formatCurrency(productsTotal / singleInstallments)} no cartão de crédito\n\n`
-          : '\n');
-
       text = `🏛️ *MARMORIZE - Proposta Comercial ${quoteCode}*\n\n` +
         `Olá, *${clientName}*! Apresentamos nossa proposta para o seu projeto (${envNames}).\n\n` +
-        (hasDiscount
-          ? `📋 *Valor dos Itens:* ${formatCurrency(totalBeforeDiscount)}\n` +
-            `🏷️ *Desconto Concedido:* -${formatCurrency(manualDiscount)} (${discountPercent.toFixed(1)}%)\n`
-          : '') +
-        `💰 *${singleMethodTitle}:* ${formatCurrency(productsTotal)}\n` +
-        paymentLines +
+        getProposalWhatsappPriceLines(prices) +
         `📷 *Galeria de Obras Entregues:* ${LINK_GALERIA_FOTOS}\n\n` +
         `Para aprovar sua proposta diretamente pelo WhatsApp, clique no link abaixo:\n` +
         `${getWhatsappUrl(whatsappMessageDoc1)}`;
@@ -549,43 +483,7 @@ const ProfessionalProposal: React.FC<ProfessionalProposalProps> = ({
                   <span className="text-[9.5px] text-slate-500 font-medium uppercase">Projeto: {envNames}</span>
                 </div>
 
-                {/* CONDIÇÃO REAL DE PAGAMENTO CONFIGURADA NO ORÇAMENTO */}
-                <div className="bg-emerald-50/80 border border-emerald-200 p-3.5 rounded-xl text-center space-y-1.5">
-                  <span className="text-[10px] font-bold uppercase text-emerald-800 block tracking-wider">
-                    {singleMethodTitle}
-                  </span>
-
-                  {hasDiscount && (
-                    <div className="flex items-center justify-center flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-slate-600 font-medium">
-                      <span>Valor dos Itens: <span className="line-through text-slate-400">{formatCurrency(totalBeforeDiscount)}</span></span>
-                      <span className="text-emerald-700 font-bold">
-                        Desconto Concedido: -{formatCurrency(manualDiscount)} ({discountPercent.toFixed(1)}%)
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="text-2xl font-bold text-emerald-950">{formatCurrency(productsTotal)}</div>
-
-                  {isSplitPayment ? (
-                    <p className="text-[11px] text-emerald-900 font-medium max-w-lg mx-auto leading-snug">
-                      Entrada ({formatPercent(entryPercent)}%): <strong>{formatCurrency(entryAmount)}</strong> ({formatPartMethod(entryCard, entryAmount)}) + Saldo na Entrega ({formatPercent(deliveryPercent)}%): <strong>{formatCurrency(deliveryAmount)}</strong> ({formatPartMethod(deliveryCard, deliveryAmount)})
-                    </p>
-                  ) : singleInstallments > 1 ? (
-                    <p className="text-[11px] text-emerald-900 font-medium max-w-md mx-auto">
-                      {singleInstallments}x de <strong>{formatCurrency(productsTotal / singleInstallments)}</strong> no cartão de crédito
-                    </p>
-                  ) : null}
-                </div>
-
-                {assemblyPrice > 0 && (
-                  <div className="p-2.5 bg-amber-50/80 border border-amber-200 rounded-lg flex justify-between items-center text-xs text-amber-900">
-                    <div>
-                      <strong className="block font-bold text-[11px]">Serviço de Montagem & Instalação</strong>
-                      <span className="text-[10px] text-amber-700">Equipe técnica especializada própria com frete e fixação.</span>
-                    </div>
-                    <span className="text-sm font-bold text-amber-950">{formatCurrency(assemblyPrice)}</span>
-                  </div>
-                )}
+                <ProposalPriceOptions prices={prices} />
 
                 {/* 3.2 MINI-CTA (PARA QUEM DECIDE RÁPIDO) */}
                 <div className="pt-1.5 border-t border-slate-200 flex items-center justify-between flex-wrap gap-2">
@@ -745,55 +643,9 @@ const ProfessionalProposal: React.FC<ProfessionalProposalProps> = ({
                     <span className="text-emerald-800 font-bold text-[9.5px] uppercase tracking-wider block">Condições Comerciais</span>
                     <h3 className="text-sm font-bold text-slate-900 uppercase tracking-tight">Investimento Detalhado do Projeto</h3>
                   </div>
-                  <div className="text-right">
-                    <span className="text-[9px] text-slate-500 uppercase font-medium block">Valor do Investimento</span>
-                    <span className="text-xl font-bold text-emerald-800">{formatCurrency(productsTotal)}</span>
-                  </div>
                 </div>
 
-                {hasDiscount && (
-                  <div className="bg-white rounded-lg p-3 border border-slate-200 space-y-1 text-xs">
-                    <div className="flex justify-between items-center text-slate-600">
-                      <span>Subtotal dos Itens</span>
-                      <span className="font-semibold">{formatCurrency(totalBeforeDiscount)}</span>
-                    </div>
-                    <div className="flex justify-between items-center text-emerald-700 font-semibold">
-                      <span>Desconto Concedido ({discountPercent.toFixed(1)}%)</span>
-                      <span>- {formatCurrency(manualDiscount)}</span>
-                    </div>
-                    <div className="flex justify-between items-center text-slate-900 font-bold pt-1 border-t border-slate-100">
-                      <span>Valor Final do Investimento</span>
-                      <span>{formatCurrency(productsTotal)}</span>
-                    </div>
-                  </div>
-                )}
-
-                {/* CONDIÇÃO REAL DE PAGAMENTO */}
-                <div className="bg-emerald-50/80 border border-emerald-200 p-3.5 rounded-xl text-center space-y-1">
-                  <span className="text-[10px] font-bold uppercase text-emerald-800 block">
-                    {singleMethodTitle}
-                  </span>
-                  <div className="text-2xl font-bold text-emerald-950">{formatCurrency(productsTotal)}</div>
-                  {isSplitPayment ? (
-                    <p className="text-[11px] text-emerald-900 leading-snug max-w-lg mx-auto font-medium">
-                      Entrada de <strong>{formatCurrency(entryAmount)}</strong> ({formatPercent(entryPercent)}% — {formatPartMethod(entryCard, entryAmount)}) na confirmação + Saldo de <strong>{formatCurrency(deliveryAmount)}</strong> ({formatPercent(deliveryPercent)}% — {formatPartMethod(deliveryCard, deliveryAmount)}) no ato da entrega e montagem.
-                    </p>
-                  ) : singleInstallments > 1 ? (
-                    <p className="text-[11px] text-emerald-900 leading-snug max-w-md mx-auto font-medium">
-                      {singleInstallments}x de <strong>{formatCurrency(productsTotal / singleInstallments)}</strong> no cartão de crédito.
-                    </p>
-                  ) : null}
-                </div>
-
-                {assemblyPrice > 0 && (
-                  <div className="p-2.5 bg-amber-50/80 border border-amber-200 rounded-lg flex justify-between items-center text-xs text-amber-900">
-                    <div>
-                      <strong className="block font-bold text-[11px]">Serviço de Montagem & Instalação Inclusos</strong>
-                      <span className="text-[10px] text-amber-700">Equipe técnica própria com frete e fixação inclusos.</span>
-                    </div>
-                    <span className="text-sm font-bold text-amber-950">{formatCurrency(assemblyPrice)}</span>
-                  </div>
-                )}
+                <ProposalPriceOptions prices={prices} />
               </div>
 
             </div>
@@ -831,7 +683,7 @@ const ProfessionalProposal: React.FC<ProfessionalProposalProps> = ({
                       </li>
                       <li className="flex items-start gap-1">
                         <span className="text-emerald-600 font-bold">4.</span>
-                        <span>Transporte protegido e montagem limpa e especializada.</span>
+                        <span>Transporte protegido da sua peça.</span>
                       </li>
                     </ul>
                   </div>
